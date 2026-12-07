@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="rawaana-api-origin" content=""><title>Rawaana Admin</title>
+<link rel="stylesheet" href="./admin.css"><script src="./admin.js" defer></script></head>
+<body>
+<main id="login-panel" class="login-layout">
+  <div class="login-intro"><img class="brand-logo" src="./rawaana.png" width="1450" height="347" alt="Rawaana"><div class="login-intro-copy"><h1>Admin workspace</h1><p>Manage the courier network, review publication activity and control staff access.</p></div></div>
+  <div class="login-content"><form id="login" class="surface" aria-labelledby="login-title"><h2 id="login-title">Sign in</h2><p>Use your staff account to continue.</p>
+  <label>Email<input name="email" type="email" autocomplete="username" required></label>
+  <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+  <button class="primary">Sign in</button><p role="status"></p></form></div>
+</main>
+
+<div id="dashboard" class="workspace" hidden>
+  <aside class="sidebar">
+    <div class="brand"><img class="brand-logo" src="./rawaana.png" width="1450" height="347" alt="Rawaana"><small>Admin workspace</small></div>
+    <nav aria-label="Admin sections">
+      <button type="button" data-view="overview" aria-current="page">Overview</button>
+      <button type="button" data-view="network">Network</button>
+      <button type="button" data-view="analytics">Analytics</button>
+      <button type="button" data-view="access" hidden>Staff access</button>
+      <button type="button" data-view="profile">My profile</button>
+    </nav>
+    <a class="public-link" href="../" target="_blank" rel="noopener">Public website ?</a>
+  </aside>
+  <div class="workspace-body">
+    <header class="topbar"><p id="view-name">Overview</p><button class="profile-button" type="button" data-open-view="profile"><span class="avatar" aria-hidden="true" id="avatar">R</span><span><strong id="account-name"></strong><small id="account-role"></small></span></button></header>
+    <main id="workspace-main">
+      <section data-panel="overview"><div class="section-heading"><div><h1 id="welcome">Overview</h1><p>Review network coverage and recent changes.</p></div><button type="button" class="secondary" id="refresh-overview">Refresh</button></div>
+        <p role="status" id="overview-status"></p><p class="notice" id="network-empty-notice" hidden>No cities or hubs have been published yet. Open Network to view the directory.</p>
+        <div class="metrics" aria-label="Network totals">
+          <article class="surface metric"><span>Published cities</span><strong data-metric="cities">?</strong><small>Across the directory</small></article>
+          <article class="surface metric"><span>Open hubs</span><strong data-metric="openHubs">?</strong><small><span data-metric="hubs">?</span> total hub listings</small></article>
+          <article class="surface metric"><span>Delivery PIN codes</span><strong data-metric="pins">?</strong><small>Published doorstep coverage</small></article>
+          <article class="surface metric"><span>Shipping routes</span><strong data-metric="routes">?</strong><small>Published origin?destination pairs</small></article>
+        </div>
+        <div class="overview-grid"><section class="surface"><h2>Recent activity</h2><ul class="activity" id="activity"></ul></section>
+        <section class="surface"><h2>Manage the network</h2><p>View cities and hubs, check delivery coverage and review published routes.</p><button class="primary" type="button" data-open-view="network">Open Network</button></section></div>
+      </section>
+      <section data-panel="network" hidden><div class="section-heading"><div><h1>Network</h1><p>Manage the directory and public serviceability.</p></div><button type="button" class="secondary" id="refresh-network">Refresh</button></div>
+        <p id="readonly" class="notice" hidden>Your role has read-only access.</p>
+        <nav class="network-sections" aria-label="Network subsections">
+          <button type="button" class="secondary" data-network-section="countries" data-add-label="Add country" aria-pressed="true">Countries</button>
+          <button type="button" class="secondary" data-network-section="states" data-add-label="Add state" aria-pressed="false">States</button>
+          <button type="button" class="secondary" data-network-section="cities" data-add-label="Add city" aria-pressed="false">Cities</button>
+          <button type="button" class="secondary" data-network-section="hubs" data-add-label="Add main hub" aria-pressed="false">Hubs</button>
+          <button type="button" class="secondary" data-network-section="coverage" data-add-label="Add serviceable PIN" aria-pressed="false">Delivery PINs</button>
+          <button type="button" class="secondary" data-network-section="routes" data-add-label="Add dispatch route" aria-pressed="false">Routes</button>
+        </nav>
+        <p role="status" id="network-status"></p>
+        <section class="surface" aria-labelledby="network-section-title">
+          <div class="section-heading"><h2 id="network-section-title">Countries</h2><button type="button" class="primary" id="publish" hidden>Add country</button></div>
+          <label class="filter network-search">Search <input type="search" id="directory-filter" placeholder="Name, location, ID or PIN"></label>
+          <div class="table-wrap"><table id="catalog"><thead><tr><th id="directory-record-column" scope="col">Record</th><th id="route-service-column" scope="col" hidden>Service</th><th id="directory-location-column" scope="col">Location</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead></table></div>
+          <p id="directory-empty" role="status" hidden></p>
+        </section>
+      </section>
+      <section data-panel="analytics" hidden><div class="section-heading"><div><h1>Analytics</h1><p>Measure the changes published to the public network.</p></div><button type="button" class="secondary" id="refresh-analytics">Refresh</button></div>
+        <p role="status" id="analytics-status"></p><div class="overview-grid">
+          <section class="surface"><h2>Publishing activity</h2><p>Changes by day for the last 7 days, UTC.</p><ol id="chart" class="chart"></ol></section>
+          <section class="surface"><h2>Business metrics</h2><p>Bookings, revenue and delivery performance will appear here when their backend services are connected.</p><dl class="business-metrics"><div><dt>Bookings</dt><dd>Not connected</dd></div><div><dt>Revenue</dt><dd>Not connected</dd></div><div><dt>Delivery performance</dt><dd>Not connected</dd></div></dl></section>
+        </div>
+      </section>
+      <section data-panel="access" hidden><div class="section-heading"><div><h1>Staff access</h1><p>Manage access for administrators and staff.</p></div><button type="button" class="primary" data-editor="accounts">Create account</button></div>
+        <p role="status" id="access-status"></p><section class="surface"><h2>Accounts</h2><div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody id="account-list"></tbody></table></div></section>
+        <section class="surface hub-managers">
+          <div class="section-heading">
+            <h2>Hub managers</h2>
+            <button id="open-hub-manager-create" type="button" class="primary" aria-haspopup="dialog">Create hub manager</button>
+          </div>
+          <p id="hub-manager-create-status" role="status"></p>
+          <div class="table-wrap"><table><thead><tr><th>Name</th><th>Username</th><th>Assignment</th><th>Status</th><th>Last sign-in</th><th>Profile</th></tr></thead><tbody id="hub-manager-list"></tbody></table></div>
+        </section>
+      </section>
+      <section data-panel="profile" hidden>
+        <div class="section-heading">
+          <div><h1>My profile</h1><p>Manage your account details, password and sessions.</p></div>
+          <button type="button" class="secondary" id="logout">Sign out</button>
+        </div>
+        <p role="status" id="profile-status"></p>
+        <div class="account-settings">
+          <form id="profile-settings" class="surface" aria-labelledby="profile-details-title">
+            <h2 id="profile-details-title">Personal details</h2>
+            <div class="grid">
+              <label>Full name<input name="name" autocomplete="name" required maxlength="100"></label>
+              <label>Sign-in email<input name="email" type="email" autocomplete="username" required maxlength="254"></label>
+              <label>Phone <span>(optional)</span><input name="phone" type="tel" autocomplete="tel" maxlength="32"></label>
+              <label>Job title <span>(optional)</span><input name="jobTitle" autocomplete="organization-title" maxlength="100"></label>
+            </div>
+            <label>Current password <span>(required to change email)</span><input name="currentPassword" type="password" autocomplete="current-password" maxlength="128"></label>
+            <button type="submit" class="primary">Save details</button>
+            <p role="status"></p>
+          </form>
+          <section class="surface" aria-labelledby="access-details-title">
+            <h2 id="access-details-title">Access and sessions</h2>
+            <dl class="profile-details">
+              <div><dt>Role</dt><dd id="profile-role"></dd></div>
+              <div><dt>Session expires</dt><dd id="profile-expiry"></dd></div>
+            </dl>
+            <p id="profile-scope"></p>
+            <form id="revoke-sessions">
+              <button type="submit" class="secondary">Sign out other sessions</button>
+              <p role="status"></p>
+            </form>
+          </section>
+          <form id="password-settings" class="surface" aria-labelledby="password-settings-title">
+            <h2 id="password-settings-title">Change password</h2>
+            <p>Use 12 to 128 characters. After saving, sign in again with your new password.</p>
+            <label>Current password<input name="currentPassword" type="password" autocomplete="current-password" required maxlength="128"></label>
+            <div class="grid">
+              <label>New password<input name="newPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+              <label>Confirm new password<input name="confirmPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+            </div>
+            <button type="submit" class="primary">Change password</button>
+            <p role="status"></p>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+<dialog id="editor" aria-labelledby="editor-title"><div class="dialog-head"><h2 id="editor-title"></h2><button class="secondary" id="close-editor" type="button">Close</button></div>
+<form hidden data-resource="countries"><label>Country name<input name="name" required maxlength="100" placeholder="India"></label><label>Two-letter country code<input name="country" required maxlength="2" pattern="[A-Za-z]{2}" placeholder="IN"></label><label>Phone calling code<input name="callingCode" required inputmode="tel" maxlength="4" pattern="\+[1-9][0-9]{0,2}" placeholder="+91" title="Enter + followed by one to three digits"></label><label>Currency code<input name="currency" required maxlength="3" pattern="[A-Za-z]{3}" placeholder="INR"></label><button>Save country</button><p role="status"></p></form>
+<form hidden data-resource="states"><label>Country<select name="country" required></select></label><label>State or region<input name="region" required maxlength="100" placeholder="Punjab"></label><button>Save state</button><p role="status"></p></form>
+<form hidden data-resource="cities"><div class="location-fields"><label>Country<select name="country" required></select></label><label>State or region<select name="region" required></select></label></div><label>City ID (optional)<input name="id" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="e.g. ludhiana"></label><label>City name<input name="city" required maxlength="100"></label><div class="grid"><label>Map latitude (optional)<input name="latitude" type="number" min="-90" max="90" step="any"></label><label>Map longitude (optional)<input name="longitude" type="number" min="-180" max="180" step="any"></label></div><button>Save city</button><p role="status"></p></form>
+<form hidden data-resource="hubs"><label>Hub ID (optional)<input name="id" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="e.g. ludhiana-main"></label><label>Hub name<input name="name" required maxlength="100"></label><div class="location-fields"><label>Country<select name="country" required></select></label><label>State or region<select name="region" required></select></label><label>City<select name="cityId" required></select></label></div><p class="location-hint" hidden>Add a city in Network before publishing for this location.</p><label>Status<select name="status"><option value="planned">Planned</option><option value="open">Open</option></select></label><label>Exact main hub address<input name="address" required maxlength="300" placeholder="Building, street and locality"></label><label>Hub PIN or postcode<input name="postalCode" required maxlength="16"></label><div class="grid"><label>Latitude<input name="latitude" required type="number" min="-90" max="90" step="any" placeholder="31.3629581"></label><label>Longitude<input name="longitude" required type="number" min="-180" max="180" step="any" placeholder="75.5626034"></label></div><fieldset><legend>Hub contacts and timings</legend>
+<label>Hub manager name <small>Shown on the public hub page</small><input name="managerName" maxlength="100"></label>
+<label>Hub manager phone <small>Shown on the public hub page</small><input name="managerContact" type="tel" maxlength="35" placeholder="+91 98765 43210"></label>
+<label>Public office phone<input name="contact" type="tel" maxlength="120" placeholder="+91 181 234 5678"></label>
+<label>Office timings<input name="hours" maxlength="120" placeholder="Mon?Sat, 9:00 AM?6:00 PM"></label></fieldset><button>Save hub</button><p role="status"></p></form>
+<form hidden data-resource="coverage"><div class="location-fields"><label>Country<select name="country" required></select></label><label>State or region<select name="region" required></select></label><label>City<select name="cityId" required></select></label></div><p class="location-hint" hidden>Add a city in Network before publishing for this location.</p><label>Delivery PIN or postcode<input name="pin" required autocomplete="off" maxlength="16"></label><label class="check"><input type="checkbox" name="outerArea"> Outer-area delivery</label><label data-surcharge hidden>Surcharge <span data-currency></span><input name="surcharge" type="number" min="0.001" step="any" disabled></label><button>Save serviceable postcode</button><p role="status"></p></form>
+<form hidden data-resource="routes"><fieldset><legend>Dispatch from</legend><div class="location-fields" data-route-place="origin"><label>Country<select name="originCountry" required></select></label><label>State or region<select name="originRegion" required></select></label><label>City<select name="originCityId" required></select></label></div></fieldset><fieldset><legend>Deliver to</legend><div class="location-fields" data-route-place="destination"><label>Country<select name="destinationCountry" required></select></label><label>State or region<select name="destinationRegion" required></select></label><label>City<select name="destinationCityId" required></select></label></div></fieldset><fieldset data-route-service-picker><legend>Services</legend>
+<label class="check" data-all-services-label><input type="checkbox" data-all-services> Select all</label>
+<label class="check"><input type="checkbox" name="services" value="Hub collection"> Hub collection</label>
+<label class="check"><input type="checkbox" name="services" value="Doorstep delivery"> Doorstep delivery</label>
+<label class="check"><input type="checkbox" name="services" value="Business pickup"> Business pickup</label>
+</fieldset><label>Availability<select name="enabled"><option value="true">Published</option><option value="false">Paused</option></select></label><div data-two-way-option><label class="check"><input type="checkbox" name="twoWay"> Two-way route</label><p>Publish the selected services for both directions.</p></div><button>Save route</button><p role="status"></p></form>
+<form id="accounts" hidden><p>Only the super admin can create accounts. Share initial credentials through a private channel.</p><div class="grid"><label>Name<input name="name" required maxlength="100"></label><label>Email<input name="email" type="email" required></label><label>Initial password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>Role<select name="role"><option value="staff">Staff · read only</option><option value="admin">Admin · publish network changes</option></select></label></div><button>Create account</button><p role="status"></p></form>
+  </dialog>
+  <dialog id="hub-manager-create" aria-labelledby="hub-manager-create-title">
+    <div class="dialog-head">
+      <h2 id="hub-manager-create-title">Create hub manager</h2>
+      <button id="close-hub-manager-create" class="secondary" type="button">Close</button>
+    </div>
+    <form id="hub-manager-form">
+      <div class="grid">
+        <label>Full name<input name="name" maxlength="100" required autofocus></label>
+        <label>Username<input name="username" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,63}" maxlength="64" required></label>
+        <label>Work email<input name="email" type="email" maxlength="254" required></label>
+        <label>Phone<input name="phone" type="tel" maxlength="32"></label>
+        <label>Job title<input name="jobTitle" maxlength="100" placeholder="Hub manager"></label>
+        <label>Temporary password<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+        <label>Country<select name="country" required></select></label>
+        <label>State or region<select name="region" required></select></label>
+        <label>City<select name="cityId" required></select></label>
+        <label>Hub<select name="hubId" required></select></label>
+      </div>
+      <p>Share the username and temporary password privately. The manager will change the password at first sign-in.</p>
+      <button type="submit">Create account</button>
+      <p role="status"></p>
+    </form>
+  </dialog>
+  <dialog id="hub-manager-profile" aria-labelledby="hub-manager-name">
+    <div class="dialog-head"><h2 id="hub-manager-name">Hub manager profile</h2><button class="secondary" id="close-hub-manager" type="button">Close</button></div>
+    <dl id="hub-manager-details" class="profile-details"></dl>
+    <div class="record-actions hub-manager-actions">
+      <button type="button" class="secondary" data-manager-status="active">Activate</button>
+      <button type="button" class="secondary" data-manager-status="deactivated">Deactivate</button>
+      <button type="button" class="secondary danger" data-manager-status="terminated">Terminate</button>
+    </div>
+    <p id="hub-manager-status" role="status"></p>
+    <details>
+      <summary>Reset password</summary>
+      <form id="hub-manager-password">
+        <label>New temporary password<input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+        <button type="submit">Reset password</button><p role="status"></p>
+      </form>
+    </details>
+    <h3>Recent account activity</h3>
+    <ol id="hub-manager-activity"></ol>
+    <details id="hub-manager-kyc-panel">
+      <summary>KYC verification</summary>
+      <p id="hub-manager-kyc-status" role="status"></p>
+      <dl id="hub-manager-kyc-details" class="profile-details"></dl>
+      <div id="hub-manager-kyc-files" class="record-actions hub-manager-actions" hidden>
+        <button type="button" class="secondary" data-kyc-file="document">Download ID document</button>
+        <button type="button" class="secondary" data-kyc-file="selfie">Download face photo</button>
+      </div>
+      <form id="hub-manager-kyc-review" hidden>
+        <label>Decision<select name="status" required>
+          <option value="">Choose a decision</option><option value="approved">Approve identity review</option><option value="changes_requested">Request changes</option>
+        </select></label>
+        <label>Note to manager<textarea name="note" maxlength="500" rows="3"></textarea></label>
+        <button type="submit">Save KYC decision</button>
+        <p role="status"></p>
+      </form>
+    </details>
+  </dialog>
+</body></html>

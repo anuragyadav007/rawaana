@@ -1,0 +1,106 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rawaana-gateway
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: rawaana-gateway
+  template:
+    metadata:
+      labels:
+        app: rawaana-gateway
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: rawaana-gateway
+      containers:
+        - name: gateway
+          image: rawaana-gateway:local
+          envFrom:
+            - configMapRef:
+                name: rawaana-gateway-settings
+          env:
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: rawaana-gateway-redis
+                  key: url
+          readinessProbe:
+            exec:
+              command: ["node", "-e", "fetch('http://127.0.0.1:4300/readyz',{signal:AbortSignal.timeout(1500)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+            timeoutSeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["node", "-e", "fetch('http://127.0.0.1:4300/healthz',{signal:AbortSignal.timeout(1000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+            timeoutSeconds: 3
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 96Mi
+            limits:
+              cpu: 1000m
+              memory: 256Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+        - name: nginx
+          image: nginxinc/nginx-unprivileged:stable-alpine
+          ports:
+            - name: https
+              containerPort: 8443
+          readinessProbe:
+            tcpSocket:
+              port: https
+          livenessProbe:
+            tcpSocket:
+              port: https
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 96Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+            - name: tls
+              mountPath: /etc/rawaana/tls
+              readOnly: true
+            - name: nginx-temp
+              mountPath: /tmp
+      volumes:
+        - name: nginx-config
+          configMap:
+            name: rawaana-gateway-nginx
+        - name: tls
+          secret:
+            secretName: rawaana-gateway-tls
+        - name: nginx-temp
+          emptyDir:
+            sizeLimit: 32Mi

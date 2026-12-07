@@ -1,0 +1,38 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rawaana-operations-private
+spec:
+  podSelector:
+    matchLabels:
+      app: rawaana-operations
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: rawaana-gateway
+      ports:
+        - protocol: TCP
+          port: 4301
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: rawaana-identity-private
+spec:
+  podSelector:
+    matchLabels:
+      app: rawaana-identity
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: rawaana-gateway
+        - podSelector:
+            matchLabels:
+              app: rawaana-operations
+      ports:
+        - protocol: TCP
+          port: 4302

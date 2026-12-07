@@ -1,0 +1,94 @@
+name: rawaana-local
+services:
+  redis:
+    image: ${REDIS_IMAGE:?Set REDIS_IMAGE}
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:?Set REDIS_MAXMEMORY}
+    command:
+      - sh
+      - -ec
+      - |
+        case "$$REDIS_PASSWORD" in ""|*[!a-zA-Z0-9]*) exit 1;; esac
+        printf 'requirepass %s\n' "$$REDIS_PASSWORD" | redis-server - --save "" --appendonly no --maxmemory "$$REDIS_MAXMEMORY" --maxmemory-policy noeviction
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 2s
+      retries: 10
+    mem_limit: ${REDIS_CONTAINER_MEMORY:?Set REDIS_CONTAINER_MEMORY}
+  operations:
+    build:
+      context: ../backend/services/operations
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:?Set NODE_IMAGE}
+    environment:
+      OPERATIONS_HOST: ${OPERATIONS_HOST:?Set OPERATIONS_HOST}
+      OPERATIONS_PORT: ${OPERATIONS_PORT:?Set OPERATIONS_PORT}
+      OPERATIONS_SQLITE_PATH: ${OPERATIONS_SQLITE_PATH:-/data/operations.sqlite}
+      IDENTITY_ORIGIN: http://identity:4302
+    volumes:
+      - operations-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+process.env.OPERATIONS_PORT+'/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+  identity:
+    build:
+      context: ../backend/services/identity-access
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:?Set NODE_IMAGE}
+    environment:
+      IDENTITY_HOST: 0.0.0.0
+      IDENTITY_PORT: "4302"
+      IDENTITY_SQLITE_PATH: /data/identity.sqlite
+      OPERATIONS_ORIGIN: ${OPERATIONS_ORIGIN:?Set OPERATIONS_ORIGIN}
+      ADMIN_MASTER_EMAIL: ${ADMIN_MASTER_EMAIL:-}
+      ADMIN_MASTER_PASSWORD: ${ADMIN_MASTER_PASSWORD:-}
+      HUB_KYC_ENCRYPTION_KEY: ${HUB_KYC_ENCRYPTION_KEY:-}
+    volumes:
+      - identity-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4302/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+  gateway:
+    build:
+      context: ../backend/gateway
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:?Set NODE_IMAGE}
+    depends_on:
+      redis:
+        condition: service_healthy
+      operations:
+        condition: service_healthy
+      identity:
+        condition: service_healthy
+    environment:
+      REDIS_URL: ${REDIS_URL:?Set REDIS_URL}
+      OPERATIONS_ORIGIN: ${OPERATIONS_ORIGIN:?Set OPERATIONS_ORIGIN}
+      IDENTITY_ORIGIN: http://identity:4302
+      GATEWAY_HOST: ${GATEWAY_HOST:?Set GATEWAY_HOST}
+      GATEWAY_PORT: ${GATEWAY_PORT:?Set GATEWAY_PORT}
+      GATEWAY_BROWSER_ORIGINS: ${GATEWAY_BROWSER_ORIGINS:-}
+      GATEWAY_TRUSTED_PROXIES: ${GATEWAY_TRUSTED_PROXIES:-}
+      GATEWAY_RATE_NAMESPACE: ${GATEWAY_RATE_NAMESPACE:?Set GATEWAY_RATE_NAMESPACE}
+      GATEWAY_SIGN_IN_LIMIT: ${GATEWAY_SIGN_IN_LIMIT:-8}
+      GATEWAY_RATE_LIMIT: ${GATEWAY_RATE_LIMIT:?Set GATEWAY_RATE_LIMIT}
+      GATEWAY_RATE_WINDOW_MS: ${GATEWAY_RATE_WINDOW_MS:?Set GATEWAY_RATE_WINDOW_MS}
+      GATEWAY_UPSTREAM_TIMEOUT_MS: ${GATEWAY_UPSTREAM_TIMEOUT_MS:-2000}
+      GATEWAY_READINESS_TIMEOUT_MS: ${GATEWAY_READINESS_TIMEOUT_MS:-1000}
+      GATEWAY_MAX_RESPONSE_BYTES: ${GATEWAY_MAX_RESPONSE_BYTES:-1048576}
+      GATEWAY_MAX_IN_FLIGHT: ${GATEWAY_MAX_IN_FLIGHT:?Set GATEWAY_MAX_IN_FLIGHT}
+    ports:
+      - "${GATEWAY_PUBLISH_HOST:?Set GATEWAY_PUBLISH_HOST}:${GATEWAY_PUBLISH_PORT:?Set GATEWAY_PUBLISH_PORT}:${GATEWAY_PORT:?Set GATEWAY_PORT}"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+process.env.GATEWAY_PORT+'/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  operations-data:
+  identity-data:
