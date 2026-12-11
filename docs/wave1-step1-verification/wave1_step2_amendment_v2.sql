@@ -363,14 +363,13 @@ DECLARE v_order RECORD; v_intent RECORD; v_piece RECORD;
 BEGIN
     SELECT id, status INTO v_order FROM custody.orders WHERE id = p_order_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'order_not_found'; END IF;
-    IF v_order.status <> 'PENDING_PAYMENT' THEN RAISE EXCEPTION 'order_not_pending'; END IF;
-
     SELECT id, status, expires_at INTO v_intent
     FROM order_billing.payment_intents WHERE order_id = p_order_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'intent_not_found'; END IF;
 
     -- Never expire a captured payment
     IF v_intent.status = 'CAPTURED' THEN RAISE EXCEPTION 'intent_captured_cannot_expire'; END IF;
+    IF v_order.status <> 'PENDING_PAYMENT' THEN RAISE EXCEPTION 'order_not_pending'; END IF;
     -- Never expire before the payment window has elapsed
     IF v_intent.expires_at IS NULL OR v_intent.expires_at > NOW() THEN
         RAISE EXCEPTION 'ttl_not_elapsed';
@@ -468,6 +467,7 @@ BEGIN
     FROM custody.orders WHERE id = p_order_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'order_not_found'; END IF;
     IF v_order.merchant_business_id <> v_principal.user_id THEN RAISE EXCEPTION 'order_not_owned'; END IF;
+    IF v_order.status = 'REFUNDED' THEN RETURN 'REPLAY'; END IF;
     IF v_order.status <> 'BOOKED' THEN RAISE EXCEPTION 'order_not_refundable'; END IF;
 
     -- Deterministic refund transaction id => idempotent
