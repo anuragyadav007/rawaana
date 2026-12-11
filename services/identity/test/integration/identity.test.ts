@@ -112,9 +112,27 @@ describe.sequential('HTTP Identity on PostGIS',()=>{
     await h.admin.query("UPDATE platform.config_versions SET value='1' WHERE config_key='otp.test_mode'");
     try {
       await error(await request(117),503,'config_unavailable');
-      expect(()=>h.compose('run','--rm','--no-deps','identity')).toThrow();
-    } finally {await h.admin.query("UPDATE platform.config_versions SET value='0' WHERE config_key='otp.test_mode'");}
-  },30000);
+      let refusal='';
+      try {h.compose('run','--rm','--no-deps','identity');}
+      catch (e) {refusal=String((e as {stdout?:string}).stdout);}
+      expect(refusal).toContain('Identity startup failed');
+      h.restart('test');
+      const allowed=await issue(118);
+      expect(allowed.body.otp_plaintext).toBe(allowed.otp);
+      const trace=await verify(118,allowed.otp);
+      expect(trace.status).toBe(200);
+      const requestId=trace.headers.get('x-request-id');
+      const entries=h.compose('logs','--no-log-prefix','identity').split('\n')
+        .filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
+      expect(entries.some(entry=>entry.request_id===requestId)).toBe(true);
+      for(const entry of entries.filter(entry=>entry.msg==='request')) {
+        expect(Object.keys(entry).sort()).toEqual(['hostname','level','msg','pid','request_id','status','time']);
+      }
+    } finally {
+      await h.admin.query("UPDATE platform.config_versions SET value='0' WHERE config_key='otp.test_mode'");
+      h.restart('production');
+    }
+  },120000);
   it('enforces the additional per-phone service limit',async()=>{
     await h.admin.query("UPDATE platform.config_versions SET value='1' WHERE config_key='otp.issue_rate_limit'");
     try {expect((await request(119)).status).toBe(200);await error(await request(119,hub),429,'rate_limited');}

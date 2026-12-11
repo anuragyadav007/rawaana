@@ -14,7 +14,7 @@ export class Harness {
   private env:NodeJS.ProcessEnv={};
   private readonly project='identity-'+randomUUID().slice(0,8);
   compose(...args:string[]) {
-    return execFileSync('docker',['compose','-p',this.project,...args],{env:this.env,encoding:'utf8',stdio:['ignore','pipe','pipe']});
+    return execFileSync('docker',['compose','-p',this.project,...args],{env:this.env,encoding:'utf8',timeout:240000,stdio:['ignore','pipe','pipe']});
   }
   async start() {
     this.network=await new Network().start();
@@ -51,6 +51,11 @@ export class Harness {
     this.env={...process.env,IDENTITY_DATABASE_URL:'postgres://svc_identity:'+runtimePassword+'@pg/identity_test',
       IDENTITY_GATEWAY_TOKEN:this.credential,IDENTITY_PORT:'0',IDENTITY_NETWORK:this.network.getName(),IDENTITY_NODE_ENV:'production'};
     this.compose('up','--build','-d','--wait');
+    this.base='http://'+this.compose('port','identity','3000').trim();
+  }
+  restart(mode:'production'|'test') {
+    this.env.IDENTITY_NODE_ENV=mode;
+    this.compose('up','-d','--force-recreate','--wait');
     this.base='http://'+this.compose('port','identity','3000').trim();
   }
   async stop() {

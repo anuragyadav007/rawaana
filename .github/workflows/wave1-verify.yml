@@ -33,7 +33,6 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install PostgreSQL client
-        if: ${{ !cancelled() }}
         run: |
           if command -v psql && command -v pg_isready; then exit 0; fi
           sudo apt-get update -qq
