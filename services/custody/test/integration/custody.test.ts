@@ -79,6 +79,6 @@ describe.sequential('G-series custody corridor through Gateway',()=>{
   it('G13 golden path ends with hub observation and an empty rider worklist',async()=>{
     const work=await app('/v1/app/rider/assignments',riderToken);expect(work.status).toBe(200);expect(await work.json()).toEqual([]);
     const {rows:[event]}=await h.admin.query("SELECT occurred_at FROM custody.custody_events WHERE device_event_id=$1 AND event_type='HUB_INTAKE'",[intakeId]);
-    const tracking=await signed('/v1/merchant/shipments/'+waybill+'/tracking');expect(tracking.status).toBe(200);const body=await tracking.json();expect(body.current_location.observed_at).toBe(event.occurred_at.toISOString());
+    const tracking=await signed('/v1/merchant/shipments/'+waybill+'/tracking');expect(tracking.status).toBe(200);const body=await tracking.json();expect(new Date(body.current_location.observed_at).getTime()).toBe(event.occurred_at.getTime());
   });
 });
