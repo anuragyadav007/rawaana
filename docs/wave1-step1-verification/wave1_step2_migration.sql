@@ -25,6 +25,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE owner_order IN SCHEMA order_billing
     REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 
 GRANT USAGE ON SCHEMA order_billing TO svc_order, owner_order;
+GRANT USAGE ON SCHEMA identity, custody, finance TO owner_order;
 
 -- ============================================================
 -- 2. BACKWARD-COMPATIBLE TABLE ALTERS
