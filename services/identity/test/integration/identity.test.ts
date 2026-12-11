@@ -106,16 +106,25 @@ describe.sequential('HTTP Identity on PostGIS',()=>{
   it('D14 rejects invalid HMAC',async()=>{await error(await merchant({...signed(),signature:'invalid'}),401,'invalid_signature');});
   it('D15 rejects a replayed nonce',async()=>{const r=signed();expect((await merchant(r)).status).toBe(200);await error(await merchant(r),401,'replay_detected');});
   it('D16 rejects stale timestamps',async()=>{await error(await merchant(signed(new Date(0).toISOString())),401,'stale_timestamp');});
-  it('D17 protects production responses and refuses unsafe production startup',async()=>{
+  it('D19 refuses production boot when OTP test mode is enabled',async()=>{
     const {body}=await issue(17);
-    expect(Object.keys(body).sort()).toEqual(['delivery','expires_in_seconds','otp_id']);
     await h.admin.query("UPDATE platform.config_versions SET value='1' WHERE config_key='otp.test_mode'");
     try {
-      await error(await request(117),503,'config_unavailable');
       let refusal='';
       try {h.compose('run','--rm','--no-deps','identity');}
       catch (e) {refusal=String((e as {stdout?:string}).stdout);}
       expect(refusal).toContain('Identity startup failed');
+      await error(await request(117),503,'config_unavailable');
+    } finally {await h.admin.query("UPDATE platform.config_versions SET value='0' WHERE config_key='otp.test_mode'");}
+  },120000);
+  it('D20 omits OTP plaintext from production responses',async()=>{
+    const {body}=await issue(120);
+    expect(body).toEqual({otp_id:expect.any(String),expires_in_seconds:300,delivery:'outbox'});
+    expect(JSON.stringify(body)).not.toContain('otp_plaintext');
+  });
+  it('D21 excludes the exact OTP from structured logs after issue and verify',async()=>{
+    await h.admin.query("UPDATE platform.config_versions SET value='1' WHERE config_key='otp.test_mode'");
+    try {
       h.restart('test');
       const allowed=await issue(118);
       expect(allowed.body.otp_plaintext).toBe(allowed.otp);
@@ -125,6 +134,8 @@ describe.sequential('HTTP Identity on PostGIS',()=>{
       const entries=h.compose('logs','--no-log-prefix','identity').split('\n')
         .filter(line=>line.startsWith('{')).map(line=>JSON.parse(line));
       expect(entries.some(entry=>entry.request_id===requestId)).toBe(true);
+      const logs=h.compose('logs','--no-log-prefix','identity');
+      expect(logs).not.toContain(allowed.otp);
       for(const entry of entries.filter(entry=>entry.msg==='request')) {
         expect(Object.keys(entry).sort()).toEqual(['hostname','level','msg','pid','request_id','status','time']);
       }
