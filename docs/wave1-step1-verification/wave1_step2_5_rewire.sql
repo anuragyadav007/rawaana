@@ -16,7 +16,7 @@ BEGIN
     SELECT * INTO v_principal FROM identity.verify_session(p_session_token);
     IF NOT FOUND THEN RETURN 'UNAUTHENTICATED'; END IF;
 
-    SELECT id, receiver_phone_at_booking, status INTO v_order
+    SELECT id, receiver_phone_at_booking, status, destination_country INTO v_order
     FROM custody.orders WHERE id = p_order_id;
     IF NOT FOUND THEN RETURN 'NOT_FOUND'; END IF;
     IF v_order.status IN ('DELIVERED','RTO_INITIATED','RTO_DELIVERED') THEN RETURN 'TERMINAL'; END IF;
@@ -42,7 +42,7 @@ BEGIN
     FOR UPDATE;
     IF NOT FOUND THEN RETURN 'NOT_FOUND'; END IF;
 
-    IF v_otp.attempt_count >= platform.int_value('otp.max_attempts', v_principal.app_client_id) THEN RETURN 'LOCKED'; END IF;
+    IF v_otp.attempt_count >= platform.int_value('otp.max_attempts', v_order.destination_country) THEN RETURN 'LOCKED'; END IF;
 
     IF v_otp.otp_hash <> public.crypt(p_otp_plain, v_otp.otp_hash) THEN
         UPDATE identity.tracking_otps SET attempt_count = attempt_count + 1 WHERE id = v_otp.id;

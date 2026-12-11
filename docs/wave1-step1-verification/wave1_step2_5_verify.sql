@@ -57,19 +57,40 @@ BEGIN
 END $$;
 RESET ROLE;
 
+INSERT INTO custody.orders(id,waybill_number,app_client_id,sender_user_id,
+ receiver_phone_e164,receiver_phone_at_booking,sensitivity_tier,service_mode,
+ origin_country,destination_country,status)
+VALUES ('00000000-0000-0000-0000-0000000000ba','RW-CONFIG-OTP',
+ 'RAWAANA_CUSTOMER','00000000-0000-0000-0000-000000000001',
+ '+919000000001','+919000000001','STANDARD','EXPRESS','IN','IN','BOOKED');
+INSERT INTO identity.tracking_otps(order_id,intended_phone,issuance_version,otp_hash,is_used,expires_at)
+VALUES ('00000000-0000-0000-0000-0000000000ba','+919000000001',1,
+ public.crypt('1234',public.gen_salt('bf')),FALSE,now()+interval '15 minutes');
+SET ROLE svc_identity;
+DO $$
+DECLARE v_token UUID := (SELECT token FROM wave1_test_sessions WHERE label='customer');
+BEGIN
+ IF identity.verify_otp_and_grant('00000000-0000-0000-0000-0000000000ba','bad',v_token) <> 'INVALID'
+ OR identity.verify_otp_and_grant('00000000-0000-0000-0000-0000000000ba','bad',v_token) <> 'INVALID'
+ OR identity.verify_otp_and_grant('00000000-0000-0000-0000-0000000000ba','bad',v_token) <> 'LOCKED'
+ THEN RAISE EXCEPTION 'C3 FAILED: OTP function did not use approved limit'; END IF;
+ RAISE NOTICE 'C3 PASS: live OTP function uses newly approved limit';
+END $$;
+RESET ROLE;
+
 DO $$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM platform.config_events WHERE config_key='otp.max_attempts' AND action='APPROVED')
- THEN RAISE EXCEPTION 'C3 FAILED: audit event missing'; END IF;
- RAISE NOTICE 'C3 PASS: immutable review event recorded';
+ THEN RAISE EXCEPTION 'C4 FAILED: audit event missing'; END IF;
+ RAISE NOTICE 'C4 PASS: immutable review event recorded';
 END $$;
 
 SET ROLE svc_identity;
 DO $$ BEGIN
  BEGIN
   UPDATE platform.config_versions SET value='99' WHERE config_key='otp.max_attempts';
-  RAISE EXCEPTION 'C4 FAILED: runtime edited approved configuration';
+  RAISE EXCEPTION 'C5 FAILED: runtime edited approved configuration';
  EXCEPTION WHEN insufficient_privilege THEN
-  RAISE NOTICE 'C4 PASS: runtime has no direct configuration writes';
+  RAISE NOTICE 'C5 PASS: runtime has no direct configuration writes';
  END;
 END $$;
 RESET ROLE;
