@@ -26,7 +26,9 @@ def add(source, name, owner, replacements):
 
 
 add("wave1_step1_canonical.sql", "identity.verify_otp_and_grant", "owner_identity", [
-    ("v_otp.attempt_count >= 5", "v_otp.attempt_count >= platform.int_value('otp.max_attempts', v_principal.app_client_id)"),
+    ("SELECT id, receiver_phone_at_booking, status INTO v_order",
+     "SELECT id, receiver_phone_at_booking, status, destination_country INTO v_order"),
+    ("v_otp.attempt_count >= 5", "v_otp.attempt_count >= platform.int_value('otp.max_attempts', v_order.destination_country)"),
 ])
 add("wave1_step2_amendment_v2.sql", "identity.authenticate_merchant_api", "owner_identity", [
     ("> 300 THEN", "> platform.int_value('api.hmac_max_skew_seconds') THEN"),

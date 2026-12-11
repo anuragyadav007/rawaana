@@ -9,6 +9,7 @@ GRANT USAGE ON SCHEMA identity TO owner_platform;
 GRANT EXECUTE ON FUNCTION identity.verify_session(UUID) TO owner_platform;
 GRANT SELECT ON identity.positions, identity.user_positions TO owner_platform;
 GRANT REFERENCES ON identity.users TO owner_platform;
+GRANT SELECT (id, status) ON identity.users TO owner_platform;
 
 SET ROLE owner_platform;
 CREATE TABLE platform.config_definitions (
@@ -48,6 +49,12 @@ CREATE TABLE platform.config_events (
     reason TEXT NOT NULL CHECK (length(btrim(reason)) >= 20),
     recorded_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
+CREATE FUNCTION platform.reject_event_edit() RETURNS TRIGGER
+LANGUAGE plpgsql SET search_path = pg_temp AS $$
+BEGIN RAISE EXCEPTION 'config_audit_is_append_only'; END;
+$$;
+CREATE TRIGGER config_events_append_only BEFORE UPDATE OR DELETE ON platform.config_events
+    FOR EACH ROW EXECUTE FUNCTION platform.reject_event_edit();
 
 CREATE FUNCTION platform.valid_value(p_type TEXT, p_value JSONB, p_min BIGINT, p_max BIGINT)
 RETURNS BOOLEAN LANGUAGE plpgsql IMMUTABLE SET search_path = pg_temp AS $$
@@ -103,7 +110,8 @@ CREATE FUNCTION platform.propose_config(p_key TEXT, p_scope TEXT, p_value JSONB,
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = platform, pg_temp AS $$
 DECLARE v_actor UUID; v_def RECORD; v_version INTEGER;
 BEGIN
-    SELECT user_id INTO v_actor FROM identity.verify_session(p_session);
+    SELECT s.user_id INTO v_actor FROM identity.verify_session(p_session) s
+    JOIN identity.users u ON u.id=s.user_id WHERE u.status='ACTIVE';
     IF NOT FOUND THEN RAISE EXCEPTION 'invalid_session'; END IF;
     SELECT * INTO v_def FROM platform.config_definitions WHERE config_key = p_key FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'unknown_config_key'; END IF;
@@ -125,7 +133,8 @@ CREATE FUNCTION platform.review_config(p_key TEXT, p_scope TEXT, p_version INTEG
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = platform, pg_temp AS $$
 DECLARE v_actor UUID; v_def RECORD; v_proposal RECORD;
 BEGIN
-    SELECT user_id INTO v_actor FROM identity.verify_session(p_session);
+    SELECT s.user_id INTO v_actor FROM identity.verify_session(p_session) s
+    JOIN identity.users u ON u.id=s.user_id WHERE u.status='ACTIVE';
     IF NOT FOUND THEN RAISE EXCEPTION 'invalid_session'; END IF;
     SELECT * INTO v_def FROM platform.config_definitions WHERE config_key=p_key;
     IF NOT FOUND THEN RAISE EXCEPTION 'unknown_config_key'; END IF;
@@ -134,6 +143,16 @@ BEGIN
     SELECT * INTO v_proposal FROM platform.config_versions WHERE config_key=p_key AND scope_code=p_scope AND version=p_version FOR UPDATE;
     IF NOT FOUND OR v_proposal.status <> 'PENDING_APPROVAL' THEN RAISE EXCEPTION 'proposal_not_pending'; END IF;
     IF v_proposal.proposed_by = v_actor THEN RAISE EXCEPTION 'maker_checker_conflict'; END IF;
+    IF p_approve AND p_key = 'tracking.fuzz_radius_min_meters' AND EXISTS (
+       SELECT FROM platform.config_versions c WHERE c.config_key='tracking.fuzz_radius_max_meters'
+         AND c.status='APPROVED' AND c.scope_code IN (p_scope,'GLOBAL')
+         AND (c.value::text)::bigint < (v_proposal.value::text)::bigint
+    ) THEN RAISE EXCEPTION 'invalid_fuzz_radius_pair'; END IF;
+    IF p_approve AND p_key = 'tracking.fuzz_radius_max_meters' AND EXISTS (
+       SELECT FROM platform.config_versions c WHERE c.config_key='tracking.fuzz_radius_min_meters'
+         AND c.status='APPROVED' AND c.scope_code IN (p_scope,'GLOBAL')
+         AND (c.value::text)::bigint > (v_proposal.value::text)::bigint
+    ) THEN RAISE EXCEPTION 'invalid_fuzz_radius_pair'; END IF;
     UPDATE platform.config_versions SET status=CASE WHEN p_approve THEN 'APPROVED' ELSE 'REJECTED' END,
       approved_by=v_actor, approved_at=CASE WHEN p_approve THEN now() ELSE NULL END
       WHERE config_key=p_key AND scope_code=p_scope AND version=p_version;
