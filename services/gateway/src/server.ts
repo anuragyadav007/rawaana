@@ -6,7 +6,7 @@ import {z} from 'zod';
 import {bodyHash,canonicalPath} from './canonicalize.js';
 import {TokenBucket} from './rateLimit.js';
 
-const env=z.object({DATABASE_URL:z.string().url(),IDENTITY_URL:z.string().url(),ORDER_URL:z.string().url().default('http://order:3000'),IDENTITY_GATEWAY_TOKEN:z.string().min(32),PORT:z.coerce.number().int().default(3100),HOST:z.string().default('127.0.0.1')}).parse(process.env);
+const env=z.object({DATABASE_URL:z.string().url(),IDENTITY_URL:z.string().url(),ORDER_URL:z.string().url().default('http://order:3000'),CUSTODY_URL:z.string().url().default('http://custody:3000'),IDENTITY_GATEWAY_TOKEN:z.string().min(32),PORT:z.coerce.number().int().default(3100),HOST:z.string().default('127.0.0.1')}).parse(process.env);
 const pool=new pg.Pool({connectionString:env.DATABASE_URL});
 const log=pino();
 const limiter=new TokenBucket();
@@ -32,7 +32,12 @@ const routes:Record<string,readonly string[]>={
  'GET /v1/auth/session':['identity','default'], 'POST /v1/auth/session/revoke':['identity','default'],
  'GET /v1/merchant/whoami':['identity','merchant'],
  'POST /v1/merchant/quotes':['order','merchant'],
- 'POST /v1/merchant/shipments':['order','merchant']
+ 'POST /v1/merchant/shipments':['order','merchant'],
+ 'GET /v1/app/rider/assignments':['custody','default'],
+ 'POST /v1/app/rider/scans/bind':['custody','default'],
+ 'POST /v1/app/rider/gps':['custody','default'],
+ 'POST /v1/app/hub/assignments':['custody','default'],
+ 'POST /v1/app/hub/scans/intake':['custody','default']
 };
 app.use(async(req,res)=>{
   const path=req.originalUrl.split('?')[0];
@@ -65,7 +70,7 @@ app.use(async(req,res)=>{
     headers.set('Authorization','Bearer '+principal.session_token);headers.set('X-Rawaana-Merchant-Id',principal.merchant_user_id);headers.set('X-App-Client-ID','RAWAANA_MERCHANT');
   }
   let upstream:Response;
-  try {upstream=await fetch(new URL(req.originalUrl,route[0]==='order'?env.ORDER_URL:env.IDENTITY_URL),{method:req.method,headers,body:['GET','HEAD'].includes(req.method)?undefined:body});}
+  try {upstream=await fetch(new URL(req.originalUrl,route[0]==='order'?env.ORDER_URL:route[0]==='custody'?env.CUSTODY_URL:env.IDENTITY_URL),{method:req.method,headers,body:['GET','HEAD'].includes(req.method)?undefined:body});}
   catch{return error(res,503,'upstream_unavailable');}
   res.status(upstream.status);upstream.headers.forEach((value,key)=>{if(!['transfer-encoding','connection','content-length','x-request-id'].includes(key))res.set(key,value);});
   res.send(Buffer.from(await upstream.arrayBuffer()));

@@ -8,6 +8,7 @@ on:
       - 'services/identity/**'
       - 'services/gateway/**'
       - 'services/order/**'
+      - 'services/custody/**'
       - '.github/workflows/wave1-verify.yml'
 
 permissions:
@@ -118,4 +119,25 @@ jobs:
       - run: npm run build
       - run: npm test
       - name: Verify E-series through Gateway and Identity
+        run: npm run test:integration -- --reporter=verbose
+
+  custody:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: services/custody
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: services/custody/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: services/identity
+      - run: npm run build
+      - run: npm test
+      - name: Verify G-series through Gateway and Identity
         run: npm run test:integration -- --reporter=verbose

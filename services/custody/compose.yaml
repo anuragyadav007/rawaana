@@ -1,0 +1,18 @@
+services:
+  custody:
+    build: .
+    environment:
+      DATABASE_URL: ${CUSTODY_DATABASE_URL:?set the svc_custody connection URL}
+      HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:${CUSTODY_PORT:-3300}:3000"
+    networks: [identity-db]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://localhost:3000/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+networks:
+  identity-db:
+    external: true
+    name: ${IDENTITY_NETWORK:?set the private database network}

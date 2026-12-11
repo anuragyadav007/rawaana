@@ -5,6 +5,7 @@ services:
       DATABASE_URL: ${GATEWAY_DATABASE_URL:?set the svc_gateway database URL}
       IDENTITY_URL: http://identity:3000
       ORDER_URL: http://order:3000
+      CUSTODY_URL: http://custody:3000
       IDENTITY_GATEWAY_TOKEN: ${IDENTITY_GATEWAY_TOKEN:?set the private token}
       HOST: 0.0.0.0
     ports:

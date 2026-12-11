@@ -1,0 +1,10 @@
+import {z} from 'zod';
+const uuid=z.string().uuid();
+const coordinate=z.number().finite();
+const serial=z.string().regex(/^[0-9]{10}$/);
+export const bearer=uuid;
+export const deviceId=z.string().trim().min(1).max(50);
+export const assignmentRequest=z.object({order_item_id:uuid,rider_user_id:uuid,reason:z.string().trim().min(1)}).strict();
+export const bindRequest=z.object({barcode_serial:serial,order_item_id:uuid,scan_request_id:uuid,lat:coordinate.min(-90).max(90),lng:coordinate.min(-180).max(180)}).strict();
+export const gpsRequest=z.object({assignment_id:uuid,lat:coordinate.min(-90).max(90),lng:coordinate.min(-180).max(180)}).strict();
+export const intakeRequest=z.object({barcode_serial:serial,hub_id:uuid,lat:coordinate.min(-90).max(90),lng:coordinate.min(-180).max(180),device_event_id:uuid}).strict();
