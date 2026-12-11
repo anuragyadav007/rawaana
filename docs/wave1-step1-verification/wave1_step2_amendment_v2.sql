@@ -490,6 +490,7 @@ GRANT EXECUTE ON FUNCTION order_billing.priced_fingerprint(CHAR(2),CHAR(2),VARCH
 GRANT EXECUTE ON FUNCTION order_billing.confirm_external_payment(UUID,TEXT,BOOLEAN) TO svc_order;
 GRANT EXECUTE ON FUNCTION order_billing.refund_booking(UUID,UUID) TO svc_order;
 GRANT EXECUTE ON FUNCTION finance.refund_wallet_payment_internal(UUID,BIGINT,UUID,VARCHAR,UUID,TEXT) TO owner_order;
-GRANT EXECUTE ON FUNCTION finance.credit_wallet_internal(UUID,BIGINT,UUID,VARCHAR,UUID,TEXT) TO svc_order, owner_order;
+-- Top-ups are finance-controlled. The order runtime has no path to mint wallet funds.
+REVOKE EXECUTE ON FUNCTION finance.credit_wallet_internal(UUID,BIGINT,UUID,VARCHAR,UUID,TEXT) FROM PUBLIC, svc_order;
 
 SELECT 'wave1_step2 amendment v2 complete' AS status;

@@ -133,4 +133,19 @@ BEGIN
     RAISE NOTICE 'B16 PASS: expiry blocked before TTL and after provider capture';
 END $$;
 
+-- B17: the order runtime cannot credit a wallet directly.
+SET ROLE svc_order;
+DO $$
+BEGIN
+    BEGIN
+        PERFORM finance.credit_wallet_internal(
+            '00000000-0000-0000-0000-000000000011', 1,
+            gen_random_uuid(), 'TOPUP', NULL, 'unauthorized top-up');
+        RAISE EXCEPTION 'B17 FAILED: order runtime credited a wallet';
+    EXCEPTION WHEN insufficient_privilege THEN
+        RAISE NOTICE 'B17 PASS: order runtime cannot mint wallet funds';
+    END;
+END $$;
+RESET ROLE;
+
 SELECT 'wave1_step2 amendment v2 verification complete' AS status;
