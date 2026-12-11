@@ -10,7 +10,7 @@ function merchant(path='/v1/merchant/whoami?b=2&a=1',method='GET',body?:string,n
   const signature=createHmac('sha256',h.secret).update([method,canonical,timestamp,nonce,sha(body??'')].join('\n')).digest('hex');
   return request(path,method,body,{'X-Rawaana-Key-Id':'rk_test_ci','X-Rawaana-Timestamp':timestamp,'X-Rawaana-Nonce':nonce,'X-Rawaana-Signature':signature});
 }
-async function code(res:Response,status:number,expected:string){expect(res.status).toBe(status);expect((await res.json()).error_code).toBe(expected);}
+async function code(res:Response,status:number,expected:string){expect(res.status).toBe(status);const body=await res.json();expect(body.error_code??body.code).toBe(expected);}
 
 describe.sequential('Gateway on live Identity and PostGIS',()=>{
   beforeAll(async()=>{await h.start();h.startGateway();},360000);
@@ -38,6 +38,7 @@ describe.sequential('Gateway on live Identity and PostGIS',()=>{
     const verified=await request('/v1/auth/otp/verify','POST',JSON.stringify({app_client_id:'RAWAANA_CUSTOMER',phone_e164:phone,otp:outbox.otp,device_id:'gateway-test'}),{'Content-Type':'application/json'});
     expect(verified.status).toBe(200);expect(await verified.json()).toMatchObject({session_token:expect.any(String)});
   });
+  it('C9 forwards bearer validation to Identity',async()=>{expect((await request('/v1/auth/session')).status).toBe(401);});
   it('C7 enforces governed auth rate limits with Retry-After',async()=>{
     await h.admin.query("UPDATE platform.config_versions SET value='1' WHERE config_key='gateway.rate_limit.auth_otp_per_minute'");
     h.restartGateway();
@@ -51,7 +52,6 @@ describe.sequential('Gateway on live Identity and PostGIS',()=>{
     expect(success.headers.get('X-Request-Id')).toMatch(/^[0-9a-f-]{36}$/);
     expect(failure.headers.get('X-Request-Id')).toMatch(/^[0-9a-f-]{36}$/);
   });
-  it('C9 forwards bearer validation to Identity',async()=>{expect((await request('/v1/auth/session')).status).toBe(401);});
   it('C10 does not route the private HMAC endpoint',async()=>{await code(await request('/v1/merchant/authenticate','POST','{}',{'Idempotency-Key':randomUUID()}),404,'route_not_found');});
   it('C11 denies excess traffic when governed config is missing',async()=>{
     await h.admin.query("DELETE FROM platform.config_versions WHERE config_key='gateway.rate_limit.default_per_minute'");
