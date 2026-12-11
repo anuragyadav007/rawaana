@@ -283,8 +283,15 @@ BEGIN
         RAISE EXCEPTION 'alloc_request_conflict';
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM custody.order_items WHERE id = p_order_item_id) THEN
-        RAISE EXCEPTION 'piece_not_found';
+    PERFORM 1 FROM custody.order_items WHERE id = p_order_item_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'piece_not_found'; END IF;
+    SELECT * INTO v_existing FROM custody.allocation_results WHERE alloc_request_id = p_alloc_request_id;
+    IF FOUND THEN
+        IF v_existing.status = 'EXPIRED' THEN RAISE EXCEPTION 'allocation_expired'; END IF;
+        IF v_existing.order_item_id = p_order_item_id AND v_existing.actor_user_id = p_actor_user_id THEN
+            RETURN v_existing.result || jsonb_build_object('replay', TRUE);
+        END IF;
+        RAISE EXCEPTION 'alloc_request_conflict';
     END IF;
     IF EXISTS (SELECT 1 FROM custody.barcodes
                WHERE order_item_id = p_order_item_id AND status IN ('RESERVED','BOUND')) THEN
@@ -301,21 +308,22 @@ BEGIN
         'allocated_by_user_id', p_actor_user_id, 'allocated_at', NOW(), 'status', 'RESERVED');
 
     BEGIN
+        INSERT INTO custody.barcodes (serial_number, check_digit, order_item_id, status, source_type)
+        VALUES (v_serial, v_digit, p_order_item_id, 'RESERVED', 'ON_DEMAND');
+
         INSERT INTO custody.allocation_results
             (alloc_request_id, order_item_id, actor_user_id, barcode_serial, result, status)
         VALUES
             (p_alloc_request_id, p_order_item_id, p_actor_user_id, v_serial, v_result, 'ACTIVE');
     EXCEPTION WHEN unique_violation THEN
         SELECT * INTO v_existing FROM custody.allocation_results WHERE alloc_request_id = p_alloc_request_id;
-        IF v_existing.status = 'EXPIRED' THEN RAISE EXCEPTION 'allocation_expired'; END IF;
-        IF v_existing.order_item_id = p_order_item_id AND v_existing.actor_user_id = p_actor_user_id THEN
+        IF FOUND AND v_existing.status = 'EXPIRED' THEN RAISE EXCEPTION 'allocation_expired'; END IF;
+        IF FOUND AND v_existing.order_item_id = p_order_item_id AND v_existing.actor_user_id = p_actor_user_id THEN
             RETURN v_existing.result || jsonb_build_object('replay', TRUE);
         END IF;
-        RAISE EXCEPTION 'alloc_request_conflict';
+        IF FOUND THEN RAISE EXCEPTION 'alloc_request_conflict'; END IF;
+        RAISE EXCEPTION 'piece_already_has_active_barcode';
     END;
-
-    INSERT INTO custody.barcodes (serial_number, check_digit, order_item_id, status, source_type)
-    VALUES (v_serial, v_digit, p_order_item_id, 'RESERVED', 'ON_DEMAND');
 
     RETURN v_result || jsonb_build_object('replay', FALSE);
 END;
