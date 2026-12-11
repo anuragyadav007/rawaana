@@ -772,7 +772,9 @@ RESET ROLE;
 -- ============================================================
 GRANT SELECT ON identity.users TO owner_order;
 GRANT INSERT, UPDATE, SELECT ON custody.orders, custody.order_items TO owner_order;
-GRANT UPDATE ON custody.barcodes, custody.allocation_results TO owner_order;
+GRANT SELECT ON custody.barcodes, custody.allocation_results TO owner_order;
+GRANT UPDATE (label_issued_at, status, order_item_id) ON custody.barcodes TO owner_order;
+GRANT UPDATE (status) ON custody.allocation_results TO owner_order;
 GRANT EXECUTE ON FUNCTION identity.verify_session_scoped(UUID) TO owner_order;
 GRANT EXECUTE ON FUNCTION custody.allocate_barcode_internal(UUID, UUID, UUID) TO owner_order;
 GRANT EXECUTE ON FUNCTION finance.capture_wallet_payment_internal(UUID, BIGINT, UUID, VARCHAR, UUID, TEXT) TO owner_order;
