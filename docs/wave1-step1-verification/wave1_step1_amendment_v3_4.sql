@@ -89,9 +89,18 @@ BEGIN
         RAISE EXCEPTION 'alloc_request_conflict';
     END IF;
 
-    -- 3. Piece must exist
-    IF NOT EXISTS (SELECT 1 FROM custody.order_items WHERE id = p_order_item_id) THEN
-        RAISE EXCEPTION 'piece_not_found';
+    -- 3. Serialize allocations for this piece, including exact concurrent replays.
+    PERFORM 1 FROM custody.order_items WHERE id = p_order_item_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'piece_not_found'; END IF;
+
+    SELECT * INTO v_existing FROM custody.allocation_results
+    WHERE alloc_request_id = p_alloc_request_id;
+    IF FOUND THEN
+        IF v_existing.order_item_id = p_order_item_id
+           AND v_existing.actor_user_id = v_principal.user_id THEN
+            RETURN v_existing.result || jsonb_build_object('replay', TRUE);
+        END IF;
+        RAISE EXCEPTION 'alloc_request_conflict';
     END IF;
 
     -- 4. One active barcode per piece (index is the race backstop)
@@ -115,24 +124,25 @@ BEGIN
         'allocated_at', NOW(),
         'status', 'RESERVED');
 
-    -- 6. Claim the allocation namespace first (race-safe via PK)
+    -- 6. Create the barcode before the result that references it. The block
+    -- rolls both inserts back if a competing request claims the allocation ID.
     BEGIN
+        INSERT INTO custody.barcodes (serial_number, check_digit, order_item_id, status, source_type)
+        VALUES (v_serial, v_digit, p_order_item_id, 'RESERVED', 'ON_DEMAND');
+
         INSERT INTO custody.allocation_results
             (alloc_request_id, order_item_id, actor_user_id, barcode_serial, result)
         VALUES
             (p_alloc_request_id, p_order_item_id, v_principal.user_id, v_serial, v_result);
     EXCEPTION WHEN unique_violation THEN
         SELECT * INTO v_existing FROM custody.allocation_results WHERE alloc_request_id = p_alloc_request_id;
-        IF v_existing.order_item_id = p_order_item_id
+        IF FOUND AND v_existing.order_item_id = p_order_item_id
            AND v_existing.actor_user_id = v_principal.user_id THEN
             RETURN v_existing.result || jsonb_build_object('replay', TRUE);
         END IF;
-        RAISE EXCEPTION 'alloc_request_conflict';
+        IF FOUND THEN RAISE EXCEPTION 'alloc_request_conflict'; END IF;
+        RAISE EXCEPTION 'piece_already_has_active_barcode';
     END;
-
-    -- 7. Create the barcode row (RESERVED to this piece, awaiting scan-to-bind)
-    INSERT INTO custody.barcodes (serial_number, check_digit, order_item_id, status, source_type)
-    VALUES (v_serial, v_digit, p_order_item_id, 'RESERVED', 'ON_DEMAND');
 
     RETURN v_result || jsonb_build_object('replay', FALSE);
 END;
