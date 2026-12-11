@@ -8,6 +8,8 @@ files=(
   wave1_step1_amendment_v3_6.sql
   wave1_step2_migration.sql
   wave1_step2_amendment_v2.sql
+  wave1_step2_5_config.sql
+  wave1_step2_5_rewire.sql
   wave1_step1_verify.sql
   wave1_step2_verify.sql
   wave1_step2_verify_v2.sql
@@ -26,3 +28,4 @@ for file in "${files[@]}"; do
   fi
 done
 bash wave1_step2_concurrency.sh
+psql -X -v ON_ERROR_STOP=1 -f wave1_step2_5_verify.sql
