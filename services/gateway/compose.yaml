@@ -1,0 +1,20 @@
+services:
+  gateway:
+    build: .
+    environment:
+      DATABASE_URL: ${GATEWAY_DATABASE_URL:?set the svc_gateway database URL}
+      IDENTITY_URL: http://identity:3000
+      IDENTITY_GATEWAY_TOKEN: ${IDENTITY_GATEWAY_TOKEN:?set the private token}
+      HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-3100}:3100"
+    networks: [identity-db]
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://localhost:3100/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+networks:
+  identity-db:
+    external: true
+    name: ${IDENTITY_NETWORK:?set the private network}

@@ -31,4 +31,9 @@ export class Identity {
       [r.key_id,r.method,r.canonical_path,r.timestamp,r.nonce,r.body_sha256,r.signature]);
     return merchantResponse.parse(result);
   }
+  async merchantProfile(token:string) {
+    const {rows:[profile]}=await this.pool.query('SELECT * FROM identity.get_merchant_profile($1)',[token]);
+    if (!profile) throw new Error('invalid_session');
+    return profile;
+  }
 }

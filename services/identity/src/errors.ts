@@ -6,6 +6,7 @@ const statusByCode: Record<string,number> = {
   INVALID_OTP:401, OTP_EXPIRED:401, OTP_LOCKED:401, invalid_session:401,
   invalid_api_key:401, invalid_signature:401, stale_timestamp:401, replay_detected:401,
   SIGNUP_NOT_ALLOWED:403, ACCOUNT_NOT_ACTIVE:403, account_not_active:403, gateway_only:403,
+  wrong_auth_method:403,
   otp_cooldown:409, rate_limited:429, config_unavailable:503, database_unavailable:503,
   signup_country_unconfigured:503, kms_key_not_configured:503, payload_too_large:413
 };

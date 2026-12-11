@@ -106,6 +106,14 @@ describe.sequential('HTTP Identity on PostGIS',()=>{
   it('D14 rejects invalid HMAC',async()=>{await error(await merchant({...signed(),signature:'invalid'}),401,'invalid_signature');});
   it('D15 rejects a replayed nonce',async()=>{const r=signed();expect((await merchant(r)).status).toBe(200);await error(await merchant(r),401,'replay_detected');});
   it('D16 rejects stale timestamps',async()=>{await error(await merchant(signed(new Date(0).toISOString())),401,'stale_timestamp');});
+  it('D22 returns merchant profile only for MERCHANT_API sessions',async()=>{
+    const interactive=await newSession(122);
+    await error(await fetch(h.base+'/v1/merchant/whoami',{headers:{Authorization:'Bearer '+interactive.session_token}}),403,'wrong_auth_method');
+    const authenticated=await (await merchant(signed())).json();
+    const profile=await fetch(h.base+'/v1/merchant/whoami',{headers:{Authorization:'Bearer '+authenticated.session_token}});
+    expect(profile.status).toBe(200);
+    expect(await profile.json()).toMatchObject({merchant_user_id:authenticated.merchant_user_id,account_type:'BUSINESS'});
+  });
   it('D19 refuses production boot when OTP test mode is enabled',async()=>{
     const {body}=await issue(17);
     await h.admin.query("UPDATE platform.config_versions SET value='1' WHERE config_key='otp.test_mode'");

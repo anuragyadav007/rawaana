@@ -1,0 +1,2 @@
+{"name":"@rawaana/gateway","private":true,"type":"module","engines":{"node":"22.x"},"scripts":{"build":"tsc","start":"node dist/server.js","test":"vitest run test/canonicalize.test.ts","test:integration":"vitest run test/integration"},"dependencies":{"express":"^5.1.0","pg":"^8.16.0","pino":"^9.9.0","zod":"^3.25.76"},"devDependencies":{"@types/express":"^5.0.0","@types/node":"^22.0.0","@types/pg":"^8.15.0","typescript":"^5.9.0","vitest":"^3.2.6","testcontainers":"^11.5.1"}}
+
