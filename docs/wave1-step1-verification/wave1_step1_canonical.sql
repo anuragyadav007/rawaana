@@ -7,6 +7,7 @@
 -- ---------- 0. EXTENSIONS ----------
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE EXTENSION IF NOT EXISTS postgis;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
 -- ---------- 1. ROLES ----------
 -- Owner roles: own schemas/tables/functions. Never log in.
@@ -947,7 +948,7 @@ $$;
 CREATE FUNCTION telemetry.get_tracking_response(
     p_order_id UUID, p_order_item_id UUID, p_session_token UUID
 ) RETURNS JSONB
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = telemetry, custody, identity, pg_temp AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = telemetry, custody, identity, public, pg_temp AS $$
 DECLARE
     v_principal RECORD;
     v_order RECORD;
