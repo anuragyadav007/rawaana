@@ -1,0 +1,62 @@
+name: Wave1 Step1 Verification
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'docs/wave1-step1-verification/**'
+      - '.github/workflows/wave1-verify.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgis:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_PASSWORD: wave1
+          POSTGRES_DB: rawaana_wave1
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+
+      - name: Wait for PostGIS service
+        run: |
+          for _ in $(seq 1 30); do
+            if pg_isready -h 127.0.0.1 -p 5432 -U postgres; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Apply migrations and verification harness
+        working-directory: docs/wave1-step1-verification
+        env:
+          PGPASSWORD: wave1
+        run: |
+          set -euo pipefail
+          for f in wave1_step1_canonical.sql \
+                   wave1_step1_amendment_v3_4.sql \
+                   wave1_step1_amendment_v3_6.sql \
+                   wave1_step1_verify.sql; do
+            echo "===== APPLYING $f ====="
+            psql -X -h 127.0.0.1 -p 5432 -U postgres -d rawaana_wave1 \
+              -v ON_ERROR_STOP=1 -f "$f"
+          done
