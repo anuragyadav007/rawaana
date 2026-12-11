@@ -7,6 +7,7 @@ on:
       - 'docs/wave1-step1-verification/**'
       - 'services/identity/**'
       - 'services/gateway/**'
+      - 'services/order/**'
       - '.github/workflows/wave1-verify.yml'
 
 permissions:
@@ -96,4 +97,25 @@ jobs:
       - run: npm run build
       - run: npm test
       - name: Verify C-series with live PostGIS, Identity and Gateway
+        run: npm run test:integration -- --reporter=verbose
+
+  order:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: services/order
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: services/order/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: services/identity
+      - run: npm run build
+      - run: npm test
+      - name: Verify E-series through Gateway and Identity
         run: npm run test:integration -- --reporter=verbose

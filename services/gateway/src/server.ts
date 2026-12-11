@@ -6,7 +6,7 @@ import {z} from 'zod';
 import {bodyHash,canonicalPath} from './canonicalize.js';
 import {TokenBucket} from './rateLimit.js';
 
-const env=z.object({DATABASE_URL:z.string().url(),IDENTITY_URL:z.string().url(),IDENTITY_GATEWAY_TOKEN:z.string().min(32),PORT:z.coerce.number().int().default(3100),HOST:z.string().default('127.0.0.1')}).parse(process.env);
+const env=z.object({DATABASE_URL:z.string().url(),IDENTITY_URL:z.string().url(),ORDER_URL:z.string().url().default('http://order:3000'),IDENTITY_GATEWAY_TOKEN:z.string().min(32),PORT:z.coerce.number().int().default(3100),HOST:z.string().default('127.0.0.1')}).parse(process.env);
 const pool=new pg.Pool({connectionString:env.DATABASE_URL});
 const log=pino();
 const limiter=new TokenBucket();
@@ -30,13 +30,15 @@ app.get('/readyz',async(_req,res)=>{await policy();res.json({status:'ready'});})
 const routes:Record<string,readonly string[]>={
  'POST /v1/auth/otp/request':['identity','auth'], 'POST /v1/auth/otp/verify':['identity','auth'],
  'GET /v1/auth/session':['identity','default'], 'POST /v1/auth/session/revoke':['identity','default'],
- 'GET /v1/merchant/whoami':['identity','merchant']
+ 'GET /v1/merchant/whoami':['identity','merchant'],
+ 'POST /v1/merchant/quotes':['order','merchant'],
+ 'POST /v1/merchant/shipments':['order','merchant']
 };
 app.use(async(req,res)=>{
   const path=req.originalUrl.split('?')[0];
   const merchant=path.startsWith('/v1/merchant/');
   if(merchant && ['POST','PUT','PATCH','DELETE'].includes(req.method) && !req.get('Idempotency-Key')?.trim())return error(res,400,'idempotency_key_required');
-  const route=routes[req.method+' '+path];
+  const route=routes[req.method+' '+path]??(req.method==='GET' && /^\/v1\/merchant\/shipments\/[^/]+$/.test(path)?['order','merchant']:undefined);
   if(!route)return error(res,404,'route_not_found');
   const headers=new Headers();
   for(const [key,value] of Object.entries(req.headers))if(value && !['host','connection','content-length','transfer-encoding','x-request-id','x-service-token','x-rawaana-key-id','x-rawaana-timestamp','x-rawaana-nonce','x-rawaana-signature','x-rawaana-merchant-id','x-app-client-id'].includes(key))headers.set(key,Array.isArray(value)?value.join(','):value);
@@ -63,7 +65,7 @@ app.use(async(req,res)=>{
     headers.set('Authorization','Bearer '+principal.session_token);headers.set('X-Rawaana-Merchant-Id',principal.merchant_user_id);headers.set('X-App-Client-ID','RAWAANA_MERCHANT');
   }
   let upstream:Response;
-  try {upstream=await fetch(new URL(req.originalUrl,env.IDENTITY_URL),{method:req.method,headers,body:['GET','HEAD'].includes(req.method)?undefined:body});}
+  try {upstream=await fetch(new URL(req.originalUrl,route[0]==='order'?env.ORDER_URL:env.IDENTITY_URL),{method:req.method,headers,body:['GET','HEAD'].includes(req.method)?undefined:body});}
   catch{return error(res,503,'upstream_unavailable');}
   res.status(upstream.status);upstream.headers.forEach((value,key)=>{if(!['transfer-encoding','connection','content-length','x-request-id'].includes(key))res.set(key,value);});
   res.send(Buffer.from(await upstream.arrayBuffer()));
