@@ -1180,6 +1180,7 @@ GRANT SELECT ON custody.orders TO owner_identity;
 GRANT UPDATE (receiver_phone_e164, receiver_phone_changed_at) ON custody.orders TO owner_identity;
 GRANT SELECT ON identity.country_configs TO owner_custody;
 GRANT INSERT ON identity.audit_logs TO owner_custody;
+GRANT USAGE ON SEQUENCE identity.audit_logs_id_seq TO owner_custody;
 
 -- ---------- 9. SEED DATA ----------
 SET ROLE owner_identity;
