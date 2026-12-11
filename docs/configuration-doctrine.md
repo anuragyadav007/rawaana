@@ -1,0 +1,13 @@
+# Configuration doctrine (Wave 1 Step 2.5)
+
+Security and accounting invariants remain code and migration controlled: verified identity, app isolation, double entry, locking, idempotency, Luhn validation, and maker-checker enforcement. Authorized staff may tune approved business values through a versioned proposal and review workflow. Reference data needs its own authorization and audit path.
+
+The [Step 2.5 migration](wave1-step1-verification/wave1_step2_5_config.sql) installs seeded baseline values, typed limits, scheduled activation, department and global-scope checks, separate proposer and approver, and append-only review events. The [rewire migration](wave1-step1-verification/wave1_step2_5_rewire.sql) makes OTP attempts, merchant session TTL, HMAC skew, payment intent TTL, volumetric divisor, tracking fuzz bounds and event allow-list, waybill prefix, label base URL, payment provider, finance account references, and app audiences read approved values. Country overrides fall back to the approved global version. Missing required values raise an error; they do not silently select a hardcoded business rule.
+
+Configuration is effective at read time. Quotes and bookings still record accepted rule version and amount. Changing a pricing divisor requires a new quote/rule version so an earlier accepted quote remains auditable. Account references are checked for ledger type before a proposal is accepted; the ledger still checks currency and balancing when posting.
+
+The current repository does **not** yet provide an admin panel for this PostgreSQL workflow. The local pilot application uses SQLite and is separate from these Wave 1 migration contracts. Step 2.5 proves the database governance and baseline compatibility in CI; the UI and service API integration remain separate implementation work.
+
+Status names and transitions are **not** fully data driven here. A new status can affect API schemas, custody event semantics, payment finality, privacy, and client rendering. A state-machine row may select an allowed path only after those invariants and consumers support the state. Feature flags, provider adapters, and operational reference-data administration also need their own governed contracts. Adding a new provider still requires an adapter and review of its failure and settlement behavior.
+
+From Step 3, review every new threshold and policy literal against the config catalog. An exception must identify the invariant it protects. Run `verify_wave1.sh` against a fresh PostGIS database after any config or contract change; the N/B cases, concurrency test, and C governance cases must stay green.

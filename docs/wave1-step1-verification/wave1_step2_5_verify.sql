@@ -11,22 +11,26 @@ END $$;
 INSERT INTO identity.users(id,app_client_id,country_code,phone_e164,phone_verified)
 VALUES ('00000000-0000-0000-0000-000000000021','RAWAANA_ADMIN','IN','+919000000021',TRUE),
        ('00000000-0000-0000-0000-000000000022','RAWAANA_ADMIN','IN','+919000000022',TRUE),
-       ('00000000-0000-0000-0000-000000000023','RAWAANA_ADMIN','IN','+919000000023',TRUE);
+       ('00000000-0000-0000-0000-000000000023','RAWAANA_ADMIN','IN','+919000000023',TRUE),
+       ('00000000-0000-0000-0000-000000000024','RAWAANA_ADMIN','IN','+919000000024',TRUE);
 INSERT INTO identity.positions(id,title,department,scope_geo)
 VALUES ('00000000-0000-0000-0000-000000000031','Trust maker','TRUST','{"type":"GLOBAL"}'),
        ('00000000-0000-0000-0000-000000000032','Trust checker','TRUST','{"type":"GLOBAL"}'),
-       ('00000000-0000-0000-0000-000000000033','Ops staff','OPS','{"type":"GLOBAL"}');
+       ('00000000-0000-0000-0000-000000000033','Ops staff','OPS','{"type":"GLOBAL"}'),
+       ('00000000-0000-0000-0000-000000000034','Finance staff','FINANCE','{"type":"GLOBAL"}');
 INSERT INTO identity.user_positions(user_id,position_id)
 VALUES ('00000000-0000-0000-0000-000000000021','00000000-0000-0000-0000-000000000031'),
        ('00000000-0000-0000-0000-000000000022','00000000-0000-0000-0000-000000000032'),
-       ('00000000-0000-0000-0000-000000000023','00000000-0000-0000-0000-000000000033');
+       ('00000000-0000-0000-0000-000000000023','00000000-0000-0000-0000-000000000033'),
+       ('00000000-0000-0000-0000-000000000024','00000000-0000-0000-0000-000000000034');
 CREATE TEMP TABLE config_test_tokens(label TEXT PRIMARY KEY, token UUID NOT NULL);
 GRANT SELECT, INSERT ON config_test_tokens TO svc_identity;
 SET ROLE svc_identity;
 INSERT INTO config_test_tokens VALUES
  ('maker',identity.issue_session('00000000-0000-0000-0000-000000000021','RAWAANA_ADMIN','config-test',60)),
  ('checker',identity.issue_session('00000000-0000-0000-0000-000000000022','RAWAANA_ADMIN','config-test',60)),
- ('ops',identity.issue_session('00000000-0000-0000-0000-000000000023','RAWAANA_ADMIN','config-test',60));
+ ('ops',identity.issue_session('00000000-0000-0000-0000-000000000023','RAWAANA_ADMIN','config-test',60)),
+ ('finance',identity.issue_session('00000000-0000-0000-0000-000000000024','RAWAANA_ADMIN','config-test',60));
 DO $$
 DECLARE v_maker UUID; v_checker UUID; v_ops UUID; v_version INTEGER;
 BEGIN
@@ -57,6 +61,22 @@ BEGIN
 END $$;
 RESET ROLE;
 
+SET ROLE svc_identity;
+DO $$
+DECLARE v_finance UUID := (SELECT token FROM config_test_tokens WHERE label='finance');
+BEGIN
+ BEGIN
+  PERFORM platform.propose_config('finance.booking_revenue_account','GLOBAL',
+    '"00000000-0000-0000-0000-00000000e002"',now(),
+    'Asset account must not become revenue',v_finance);
+  RAISE EXCEPTION 'C3 FAILED: asset account accepted as revenue';
+ EXCEPTION WHEN OTHERS THEN
+  IF SQLERRM NOT LIKE '%invalid_finance_account_role%' THEN RAISE; END IF;
+ END;
+ RAISE NOTICE 'C3 PASS: ledger account roles validated before proposal';
+END $$;
+RESET ROLE;
+
 INSERT INTO custody.orders(id,waybill_number,app_client_id,sender_user_id,
  receiver_phone_e164,receiver_phone_at_booking,sensitivity_tier,service_mode,
  origin_country,destination_country,status)
@@ -73,24 +93,24 @@ BEGIN
  IF identity.verify_otp_and_grant('00000000-0000-0000-0000-0000000000ba','bad',v_token) <> 'INVALID'
  OR identity.verify_otp_and_grant('00000000-0000-0000-0000-0000000000ba','bad',v_token) <> 'INVALID'
  OR identity.verify_otp_and_grant('00000000-0000-0000-0000-0000000000ba','bad',v_token) <> 'LOCKED'
- THEN RAISE EXCEPTION 'C3 FAILED: OTP function did not use approved limit'; END IF;
- RAISE NOTICE 'C3 PASS: live OTP function uses newly approved limit';
+ THEN RAISE EXCEPTION 'C4 FAILED: OTP function did not use approved limit'; END IF;
+ RAISE NOTICE 'C4 PASS: live OTP function uses newly approved limit';
 END $$;
 RESET ROLE;
 
 DO $$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM platform.config_events WHERE config_key='otp.max_attempts' AND action='APPROVED')
- THEN RAISE EXCEPTION 'C4 FAILED: audit event missing'; END IF;
- RAISE NOTICE 'C4 PASS: immutable review event recorded';
+ THEN RAISE EXCEPTION 'C5 FAILED: audit event missing'; END IF;
+ RAISE NOTICE 'C5 PASS: immutable review event recorded';
 END $$;
 
 SET ROLE svc_identity;
 DO $$ BEGIN
  BEGIN
   UPDATE platform.config_versions SET value='99' WHERE config_key='otp.max_attempts';
-  RAISE EXCEPTION 'C5 FAILED: runtime edited approved configuration';
+  RAISE EXCEPTION 'C6 FAILED: runtime edited approved configuration';
  EXCEPTION WHEN insufficient_privilege THEN
-  RAISE NOTICE 'C5 PASS: runtime has no direct configuration writes';
+  RAISE NOTICE 'C6 PASS: runtime has no direct configuration writes';
  END;
 END $$;
 RESET ROLE;

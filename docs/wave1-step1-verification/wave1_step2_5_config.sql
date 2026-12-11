@@ -6,10 +6,12 @@ REVOKE ALL ON SCHEMA platform FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES FOR ROLE owner_platform IN SCHEMA platform REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 GRANT USAGE ON SCHEMA platform TO owner_identity, owner_custody, owner_finance, owner_telemetry, owner_order, svc_identity;
 GRANT USAGE ON SCHEMA identity TO owner_platform;
+GRANT USAGE ON SCHEMA finance TO owner_platform;
 GRANT EXECUTE ON FUNCTION identity.verify_session(UUID) TO owner_platform;
 GRANT SELECT ON identity.positions, identity.user_positions TO owner_platform;
 GRANT REFERENCES ON identity.users TO owner_platform;
 GRANT SELECT (id, status) ON identity.users TO owner_platform;
+GRANT SELECT (id, type, currency_code) ON finance.ledger_accounts TO owner_platform;
 
 SET ROLE owner_platform;
 CREATE TABLE platform.config_definitions (
@@ -120,6 +122,11 @@ BEGIN
     IF p_effective_from IS NULL OR p_effective_from < now() - interval '1 minute' THEN RAISE EXCEPTION 'invalid_effective_time'; END IF;
     IF p_reason IS NULL OR length(btrim(p_reason)) < 20 THEN RAISE EXCEPTION 'config_reason_required'; END IF;
     IF NOT platform.valid_value(v_def.value_type, p_value, v_def.min_integer, v_def.max_integer) THEN RAISE EXCEPTION 'invalid_config_value'; END IF;
+    IF p_key = 'labels.base_url' AND (p_value #>> '{}') !~ '^https://[^/?#]+/' THEN RAISE EXCEPTION 'invalid_label_url'; END IF;
+    IF p_key IN ('finance.booking_revenue_account','finance.cash_account') AND NOT EXISTS (
+       SELECT FROM finance.ledger_accounts a WHERE a.id = (p_value #>> '{}')::uuid
+         AND a.type = CASE WHEN p_key='finance.booking_revenue_account' THEN 'REVENUE' ELSE 'ASSET' END
+    ) THEN RAISE EXCEPTION 'invalid_finance_account_role'; END IF;
     SELECT coalesce(max(version),0)+1 INTO v_version FROM platform.config_versions WHERE config_key=p_key AND scope_code=p_scope;
     INSERT INTO platform.config_versions VALUES (p_key,p_scope,v_version,p_value,p_effective_from,'PENDING_APPROVAL',v_actor,p_reason,NULL,NULL);
     INSERT INTO platform.config_events(config_key,scope_code,version,actor_user_id,action,reason)
