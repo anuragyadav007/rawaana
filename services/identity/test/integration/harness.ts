@@ -45,7 +45,7 @@ export class Harness {
       if(result.exitCode!==0) throw new Error('Migration '+file+' failed: '+result.output.split('\n').filter(s=>s.includes('ERROR:')).join('\n'));
     };
     for(const file of ['wave1_step1_canonical','wave1_step1_amendment_v3_4','wave1_step1_amendment_v3_6','wave1_step2_migration',
-      'wave1_step2_amendment_v2','wave1_step2_5_config','wave1_step2_5_rewire','wave1_step3_identity_schema','wave1_step3_gateway_schema','wave1_step3_order_schema']) await apply(file+'.sql');
+      'wave1_step2_amendment_v2','wave1_step2_5_config','wave1_step2_5_rewire','wave1_step3_identity_schema','wave1_step3_gateway_schema','wave1_step3_order_schema','wave1_step3_tracking_schema']) await apply(file+'.sql');
     // Two real session principals exercise the production configuration approval path.
     const {rows:[position]}=await this.admin.query("INSERT INTO identity.positions(title,department,scope_geo) VALUES('Trust','TRUST','{\"type\":\"GLOBAL\"}') RETURNING id");
     const sessions:string[]=[];

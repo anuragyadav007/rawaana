@@ -13,6 +13,7 @@ files=(
   wave1_step3_identity_schema.sql
   wave1_step3_gateway_schema.sql
   wave1_step3_order_schema.sql
+  wave1_step3_tracking_schema.sql
   wave1_step1_verify.sql
   wave1_step2_verify.sql
   wave1_step2_verify_v2.sql

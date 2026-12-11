@@ -39,6 +39,17 @@ app.post('/v1/merchant/shipments',async(req,res,next)=>{
     res.json(row.result);
   }catch(e){next(e);}
 });
+app.get('/v1/merchant/shipments/:waybill/tracking',async(req,res,next)=>{
+  res.set('Cache-Control','no-store');
+  try{
+    const principal=token(req);
+    const waybill=z.string().min(1).parse(req.params.waybill);
+    const query=z.object({piece_id:z.string().uuid().optional()}).strict().parse(req.query);
+    const {rows:[resolved]}=await pool.query('SELECT order_billing.resolve_merchant_order_id($1,$2) AS order_id',[principal,waybill]);
+    const {rows:[tracking]}=await pool.query('SELECT telemetry.get_tracking_response($1,$2,$3) AS result',[resolved.order_id,query.piece_id??null,principal]);
+    res.json(tracking.result);
+  }catch(e){next(e);}
+});
 app.get('/v1/merchant/shipments/:waybill',async(req,res,next)=>{
   try{const principal=token(req),waybill=z.string().min(1).parse(req.params.waybill);const {rows:[row]}=await pool.query('SELECT order_billing.get_merchant_order($1,$2) AS result',[principal,waybill]);res.json(row.result);}
   catch(e){next(e);}

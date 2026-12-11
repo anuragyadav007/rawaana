@@ -38,7 +38,7 @@ app.use(async(req,res)=>{
   const path=req.originalUrl.split('?')[0];
   const merchant=path.startsWith('/v1/merchant/');
   if(merchant && ['POST','PUT','PATCH','DELETE'].includes(req.method) && !req.get('Idempotency-Key')?.trim())return error(res,400,'idempotency_key_required');
-  const route=routes[req.method+' '+path]??(req.method==='GET' && /^\/v1\/merchant\/shipments\/[^/]+$/.test(path)?['order','merchant']:undefined);
+  const route=routes[req.method+' '+path]??(req.method==='GET' && /^\/v1\/merchant\/shipments\/[^/]+(?:\/tracking)?$/.test(path)?['order','merchant']:undefined);
   if(!route)return error(res,404,'route_not_found');
   const headers=new Headers();
   for(const [key,value] of Object.entries(req.headers))if(value && !['host','connection','content-length','transfer-encoding','x-request-id','x-service-token','x-rawaana-key-id','x-rawaana-timestamp','x-rawaana-nonce','x-rawaana-signature','x-rawaana-merchant-id','x-app-client-id'].includes(key))headers.set(key,Array.isArray(value)?value.join(','):value);
