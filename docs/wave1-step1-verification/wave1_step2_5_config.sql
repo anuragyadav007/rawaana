@@ -181,7 +181,7 @@ RESET ROLE;
 REVOKE ALL ON ALL TABLES IN SCHEMA platform FROM PUBLIC;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA platform FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION platform.value(TEXT,TEXT), platform.int_value(TEXT,TEXT), platform.text_value(TEXT,TEXT)
-  TO owner_identity, owner_custody, owner_finance, owner_telemetry, owner_order;
+  TO owner_identity, owner_custody, owner_finance, owner_telemetry, owner_order, svc_identity;
 GRANT EXECUTE ON FUNCTION platform.has_position(UUID,TEXT), platform.valid_value(TEXT,JSONB,BIGINT,BIGINT) TO owner_platform;
 GRANT EXECUTE ON FUNCTION platform.propose_config(TEXT,TEXT,JSONB,TIMESTAMPTZ,TEXT,UUID),
   platform.review_config(TEXT,TEXT,INTEGER,BOOLEAN,TEXT,UUID) TO svc_identity;
