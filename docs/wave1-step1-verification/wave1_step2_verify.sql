@@ -405,6 +405,10 @@ BEGIN
 END $$;
 RESET ROLE;
 
+INSERT INTO custody.dispatch_assignments (order_item_id, assigned_user_id, status)
+VALUES ((SELECT val FROM wave1_step2_state WHERE label = 'b10_piece_1')::uuid,
+        '00000000-0000-0000-0000-000000000013', 'ACTIVE');
+
 SET ROLE svc_custody;
 DO $$
 DECLARE
@@ -413,8 +417,6 @@ BEGIN
     v_rider_tok := (SELECT token FROM wave1_step2_sessions WHERE label = 'rider_b');
     v_piece  := (SELECT val FROM wave1_step2_state WHERE label = 'b10_piece_1')::uuid;
     v_serial := (SELECT val FROM wave1_step2_state WHERE label = 'b10_serial');
-    INSERT INTO custody.dispatch_assignments (order_item_id, assigned_user_id, status)
-    VALUES (v_piece, '00000000-0000-0000-0000-000000000013', 'ACTIVE');
     BEGIN
         PERFORM custody.bind_barcode(v_serial, v_piece, gen_random_uuid(), 'harness', 31.326, 75.576, v_rider_tok);
         RAISE EXCEPTION 'B10 FAILED: PENDING_PAYMENT piece was bindable';
