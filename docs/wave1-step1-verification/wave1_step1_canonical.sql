@@ -358,7 +358,7 @@ BEGIN
     RETURN QUERY
     SELECT s.user_id, s.app_client_id, s.expires_at
     FROM identity.active_sessions s
-    WHERE s.id_digest = digest(p_token::text, 'sha256')
+    WHERE s.id_digest = public.digest(p_token::text, 'sha256')
       AND s.revoked_at IS NULL
       AND s.expires_at > NOW();
 END;
@@ -378,7 +378,7 @@ BEGIN
         RAISE EXCEPTION 'user_not_active';
     END IF;
     INSERT INTO identity.active_sessions (id_digest, user_id, app_client_id, device_id, expires_at)
-    VALUES (digest(v_token::text, 'sha256'), p_user_id, p_app_client_id, p_device_id,
+    VALUES (public.digest(v_token::text, 'sha256'), p_user_id, p_app_client_id, p_device_id,
             NOW() + make_interval(mins => p_ttl_minutes));
     RETURN v_token;
 END;
@@ -389,7 +389,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = identity, pg_temp AS $$
 BEGIN
     UPDATE identity.active_sessions
     SET revoked_at = NOW()
-    WHERE id_digest = digest(p_token::text, 'sha256') AND revoked_at IS NULL;
+    WHERE id_digest = public.digest(p_token::text, 'sha256') AND revoked_at IS NULL;
 END;
 $$;
 
@@ -434,7 +434,7 @@ BEGIN
 
     IF v_otp.attempt_count >= 5 THEN RETURN 'LOCKED'; END IF;
 
-    IF v_otp.otp_hash <> crypt(p_otp_plain, v_otp.otp_hash) THEN
+    IF v_otp.otp_hash <> public.crypt(p_otp_plain, v_otp.otp_hash) THEN
         UPDATE identity.tracking_otps SET attempt_count = attempt_count + 1 WHERE id = v_otp.id;
         RETURN 'INVALID';
     END IF;

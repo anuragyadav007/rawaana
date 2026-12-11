@@ -44,7 +44,7 @@ BEGIN
     END IF;
 
     INSERT INTO identity.active_sessions (id_digest, user_id, app_client_id, device_id, expires_at)
-    VALUES (digest(v_token::text, 'sha256'), p_user_id, v_user.app_client_id, p_device_id,
+    VALUES (public.digest(v_token::text, 'sha256'), p_user_id, v_user.app_client_id, p_device_id,
             NOW() + make_interval(mins => p_ttl_minutes));
     RETURN v_token;
 END;
