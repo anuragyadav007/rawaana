@@ -1,4 +1,4 @@
-name: Wave1 Step1 Verification
+name: Wave1 Steps 1 and 2 Verification
 
 on:
   workflow_dispatch:
@@ -55,7 +55,9 @@ jobs:
           for f in wave1_step1_canonical.sql \
                    wave1_step1_amendment_v3_4.sql \
                    wave1_step1_amendment_v3_6.sql \
-                   wave1_step1_verify.sql; do
+                   wave1_step2_migration.sql \
+                   wave1_step1_verify.sql \
+                   wave1_step2_verify.sql; do
             echo "===== APPLYING $f ====="
             psql -X -h 127.0.0.1 -p 5432 -U postgres -d rawaana_wave1 \
               -v ON_ERROR_STOP=1 -f "$f"
