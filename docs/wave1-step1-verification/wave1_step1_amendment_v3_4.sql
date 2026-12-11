@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS custody.allocation_results (
     result JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE custody.allocation_results OWNER TO owner_custody;
 
 -- ---------- FIX 1. Session issuance cannot cross the app boundary ----------
 DROP FUNCTION IF EXISTS identity.issue_session(UUID, VARCHAR(50), VARCHAR(50), INT);
@@ -51,6 +52,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION identity.issue_session(UUID, VARCHAR(50), VARCHAR(50), INT) FROM PUBLIC;
+ALTER FUNCTION identity.issue_session(UUID, VARCHAR(50), VARCHAR(50), INT) OWNER TO owner_identity;
 GRANT EXECUTE ON FUNCTION identity.issue_session(UUID, VARCHAR(50), VARCHAR(50), INT) TO svc_identity;
 
 -- ---------- FIX 2b. Authenticated, idempotent barcode allocator ----------
@@ -149,6 +151,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION custody.allocate_barcode(UUID, UUID, UUID) FROM PUBLIC;
+ALTER FUNCTION custody.allocate_barcode(UUID, UUID, UUID) OWNER TO owner_custody;
 GRANT EXECUTE ON FUNCTION custody.allocate_barcode(UUID, UUID, UUID) TO svc_custody;
 
 -- ---------- FIX 3. Tracking: authorized observation allow-list + timestamp integrity ----------
@@ -310,4 +313,5 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION telemetry.get_tracking_response(UUID, UUID, UUID) FROM PUBLIC;
+ALTER FUNCTION telemetry.get_tracking_response(UUID, UUID, UUID) OWNER TO owner_telemetry;
 GRANT EXECUTE ON FUNCTION telemetry.get_tracking_response(UUID, UUID, UUID) TO svc_telemetry;
