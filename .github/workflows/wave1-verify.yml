@@ -49,16 +49,8 @@ jobs:
       - name: Apply migrations and verification harness
         working-directory: docs/wave1-step1-verification
         env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: rawaana_wave1
           PGPASSWORD: wave1
-        run: |
-          set -euo pipefail
-          for f in wave1_step1_canonical.sql \
-                   wave1_step1_amendment_v3_4.sql \
-                   wave1_step1_amendment_v3_6.sql \
-                   wave1_step2_migration.sql \
-                   wave1_step1_verify.sql \
-                   wave1_step2_verify.sql; do
-            echo "===== APPLYING $f ====="
-            psql -X -h 127.0.0.1 -p 5432 -U postgres -d rawaana_wave1 \
-              -v ON_ERROR_STOP=1 -f "$f"
-          done
+        run: bash verify_wave1.sh

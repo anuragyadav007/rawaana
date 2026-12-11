@@ -5,7 +5,10 @@
 -- Step 1 N-harness against the Step 2-migrated database (order below).
 -- ============================================================
 
-SET rawaana.kms_key = 'wave1-step2-test-kms-key';   -- CI/test only; production injects via KMS bootstrap
+-- Disposable CI database. Seed the fixture key before encrypting the test secret.
+INSERT INTO identity.kms_secrets (secret_id, key_material)
+VALUES ('merchant_api_kek', 'wave1-step2-test-kms-key')
+ON CONFLICT (secret_id) DO NOTHING;
 
 DROP TABLE IF EXISTS wave1_step2_sessions;
 CREATE TABLE wave1_step2_sessions (label TEXT PRIMARY KEY, token UUID NOT NULL);
@@ -26,7 +29,8 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO identity.merchant_api_keys (key_id, merchant_user_id, key_secret_encrypted, key_secret_digest, status)
 VALUES ('rk_test_b1key', '00000000-0000-0000-0000-000000000011',
-        public.pgp_sym_encrypt('b1-test-secret-value', current_setting('rawaana.kms_key')),
+        public.pgp_sym_encrypt('b1-test-secret-value',
+            (SELECT key_material FROM identity.kms_secrets WHERE secret_id = 'merchant_api_kek')),
         public.digest('b1-test-secret-value', 'sha256'), 'ACTIVE')
 ON CONFLICT DO NOTHING;
 
@@ -46,26 +50,23 @@ INSERT INTO finance.ledger_entries (transaction_id, account_id, amount_minor) VA
  ('00000000-0000-0000-0000-00000000f001','00000000-0000-0000-0000-00000000e002', 100000),
  ('00000000-0000-0000-0000-00000000f001','00000000-0000-0000-0000-00000000e101',-100000);
 
--- Quotes: priced fingerprint computed once and reused by booking requests
-DO $$
-DECLARE v_fp VARCHAR(64); v_priced JSONB;
-BEGIN
-    v_priced := jsonb_build_object(
-        'origin_country','IN','destination_country','IN','origin_postal','144001','destination_postal','110006',
-        'service_mode','EXPRESS','weight_summary_kg',2.5,'currency_code','INR','rule_version',1);
-    v_fp := encode(sha256(v_priced::text::bytea), 'hex');
-    INSERT INTO order_billing.quotes
-        (quote_id, merchant_id, priced_fingerprint, amount_minor, currency_code, rule_version,
-         origin_country, destination_country, origin_postal, destination_postal, service_mode, expires_at) VALUES
-     ('00000000-0000-0000-0000-000000000a01','00000000-0000-0000-0000-000000000011',v_fp,60000,'INR',1,'IN','IN','144001','110006','EXPRESS',NOW()+INTERVAL '1 hour'),
-     ('00000000-0000-0000-0000-000000000a02','00000000-0000-0000-0000-000000000011',v_fp,90000,'INR',1,'IN','IN','144001','110006','EXPRESS',NOW()+INTERVAL '1 hour'),
-     ('00000000-0000-0000-0000-000000000a03','00000000-0000-0000-0000-000000000011',v_fp,40000,'INR',1,'IN','IN','144001','110006','EXPRESS',NOW()+INTERVAL '1 hour'),
-     ('00000000-0000-0000-0000-000000000a04','00000000-0000-0000-0000-000000000011',v_fp,100,'INR',1,'IN','IN','144001','110006','EXPRESS',NOW()+INTERVAL '1 hour'),
-     ('00000000-0000-0000-0000-000000000a05','00000000-0000-0000-0000-000000000011',v_fp,60000,'INR',1,'IN','IN','144001','110006','EXPRESS',NOW()-INTERVAL '1 hour'),
-     ('00000000-0000-0000-0000-000000000a06','00000000-0000-0000-0000-000000000011','deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef',60000,'INR',1,'IN','IN','144001','110006','EXPRESS',NOW()+INTERVAL '1 hour'),
-     ('00000000-0000-0000-0000-000000000a07','00000000-0000-0000-0000-000000000012',v_fp,60000,'INR',1,'IN','IN','144001','110006','EXPRESS',NOW()+INTERVAL '1 hour');
-    INSERT INTO wave1_step2_state (label, val) VALUES ('priced_json', v_priced::text);
-END $$;
+-- Each quote carries the same weight used to compute its server fingerprint.
+INSERT INTO order_billing.quotes
+    (quote_id, merchant_id, priced_fingerprint, amount_minor, currency_code, rule_version,
+     origin_country, destination_country, origin_postal, destination_postal, service_mode,
+     expires_at, chargeable_weight_minor)
+SELECT quote_id::uuid, merchant_id::uuid,
+       order_billing.priced_fingerprint('IN','IN','144001','110006','EXPRESS','INR',1,grams),
+       amount_minor, 'INR', 1, 'IN', 'IN', '144001', '110006', 'EXPRESS', now() + lifetime, grams
+FROM (VALUES
+    ('00000000-0000-0000-0000-000000000a01','00000000-0000-0000-0000-000000000011',60000,2500,interval '1 hour'),
+    ('00000000-0000-0000-0000-000000000a02','00000000-0000-0000-0000-000000000011',90000,2500,interval '1 hour'),
+    ('00000000-0000-0000-0000-000000000a03','00000000-0000-0000-0000-000000000011',40000,2500,interval '1 hour'),
+    ('00000000-0000-0000-0000-000000000a04','00000000-0000-0000-0000-000000000011',  100,2500,interval '1 hour'),
+    ('00000000-0000-0000-0000-000000000a05','00000000-0000-0000-0000-000000000011',60000,2500,interval '-1 hour'),
+    ('00000000-0000-0000-0000-000000000a06','00000000-0000-0000-0000-000000000011',60000,9999,interval '1 hour'),
+    ('00000000-0000-0000-0000-000000000a07','00000000-0000-0000-0000-000000000012',60000,2500,interval '1 hour')
+) AS fixtures(quote_id, merchant_id, amount_minor, grams, lifetime);
 
 -- Interactive + service sessions used by later cases
 SET ROLE svc_identity;
@@ -156,12 +157,10 @@ END $$;
 SET ROLE svc_order;
 DO $$
 DECLARE
-    v_tok UUID; v_priced JSONB; v_req JSONB; v_resp JSONB;
+    v_tok UUID; v_req JSONB; v_resp JSONB;
 BEGIN
     v_tok := (SELECT token FROM wave1_step2_sessions WHERE label = 'merchant_api');
-    v_priced := (SELECT val FROM wave1_step2_state WHERE label = 'priced_json')::jsonb;
     v_req := jsonb_build_object(
-        'priced', v_priced,
         'receiver', jsonb_build_object('name','Test Receiver','phone_e164','+919000000099','address_text','Test Addr Delhi'),
         'payment_mode','WALLET','sensitivity_tier','STANDARD',
         'pieces', jsonb_build_array(jsonb_build_object('weight_kg',2.5,'print_label',true)));
@@ -271,12 +270,10 @@ END $$;
 SET ROLE svc_order;
 DO $$
 DECLARE
-    v_tok UUID; v_priced JSONB; v_req JSONB; v_resp JSONB; v_order UUID;
+    v_tok UUID; v_req JSONB; v_resp JSONB; v_order UUID;
 BEGIN
     v_tok := (SELECT token FROM wave1_step2_sessions WHERE label = 'merchant_api');
-    v_priced := (SELECT val FROM wave1_step2_state WHERE label = 'priced_json')::jsonb;
     v_req := jsonb_build_object(
-        'priced', v_priced,
         'receiver', jsonb_build_object('name','Ext Receiver','phone_e164','+919000000097','address_text','Ext Addr'),
         'payment_mode','EXTERNAL_GATEWAY','sensitivity_tier','STANDARD',
         'pieces', jsonb_build_array(jsonb_build_object('weight_kg',2.5,'print_label',true)));
@@ -315,6 +312,9 @@ BEGIN
 END $$;
 
 -- ================= B9: expiry invalidates allocation atomically =================
+UPDATE order_billing.payment_intents SET expires_at = now() - interval '1 second'
+WHERE order_id = (SELECT val::uuid FROM wave1_step2_state WHERE label = 'b8_order_id');
+
 SET ROLE svc_order;
 DO $$
 DECLARE v_order UUID;
@@ -388,12 +388,10 @@ RESET ROLE;
 SET ROLE svc_order;
 DO $$
 DECLARE
-    v_tok UUID; v_priced JSONB; v_req JSONB; v_resp JSONB;
+    v_tok UUID; v_req JSONB; v_resp JSONB;
 BEGIN
     v_tok := (SELECT token FROM wave1_step2_sessions WHERE label = 'merchant_api');
-    v_priced := (SELECT val FROM wave1_step2_state WHERE label = 'priced_json')::jsonb;
     v_req := jsonb_build_object(
-        'priced', v_priced,
         'receiver', jsonb_build_object('name','B10 Receiver','phone_e164','+919000000096','address_text','B10 Addr'),
         'payment_mode','EXTERNAL_GATEWAY','sensitivity_tier','STANDARD',
         'pieces', jsonb_build_array(jsonb_build_object('weight_kg',2.5,'print_label',true)));
