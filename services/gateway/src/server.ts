@@ -43,8 +43,10 @@ app.use(async(req,res)=>{
   headers.set('X-Request-Id',res.locals.id);
   const source=req.ip??req.socket.remoteAddress??'unknown';
   const config=await policy();
-  const rate=limiter.consume((merchant?'merchant:'+req.get('X-Rawaana-Key-Id'):'ip:'+source),merchant?config.merchant:route[1]==='auth'?config.auth:config.default);
-  if(!rate.allowed){res.set('Retry-After',String(rate.retryAfter));return error(res,429,'rate_limited');}
+  if(!merchant){
+    const rate=limiter.consume('ip:'+source,route[1]==='auth'?config.auth:config.default);
+    if(!rate.allowed){res.set('Retry-After',String(rate.retryAfter));return error(res,429,'rate_limited');}
+  }
   let body=Buffer.alloc(0);
   try {const chunks:Buffer[]=[];for await(const chunk of req)chunks.push(Buffer.from(chunk));body=Buffer.concat(chunks);}
   catch{return error(res,400,'invalid_body');}
@@ -56,6 +58,8 @@ app.use(async(req,res)=>{
     catch{return error(res,503,'auth_service_unavailable');}
     if(!auth.ok){res.status(auth.status).type(auth.headers.get('content-type')??'application/problem+json');return res.send(Buffer.from(await auth.arrayBuffer()));}
     const principal=z.object({session_token:z.string().uuid(),merchant_user_id:z.string().uuid()}).parse(await auth.json());
+    const rate=limiter.consume('merchant:'+principal.merchant_user_id,config.merchant);
+    if(!rate.allowed){res.set('Retry-After',String(rate.retryAfter));return error(res,429,'rate_limited');}
     headers.set('Authorization','Bearer '+principal.session_token);headers.set('X-Rawaana-Merchant-Id',principal.merchant_user_id);headers.set('X-App-Client-ID','RAWAANA_MERCHANT');
   }
   let upstream:Response;
